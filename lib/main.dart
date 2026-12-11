@@ -8,23 +8,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'admin_page.dart';
 
+// Airbnb design tokens: pure white surfaces, near-black primary text,
+// grey secondary text, light dividers and the signature pink.
 const forest = Color(0xff263b32),
-    paper = Color(0xfffffdfb),
-    sage = Color(0xfff4eee9),
+    paper = Colors.white,
+    sage = Color(0xfff7f7f7),
     coral = Color(0xffff385c),
-    ink = Color(0xff252525),
-    muted = Color(0xff717171);
-bool englishMode = false;
-String loc(String my, String en) => englishMode ? en : my;
-String occasionLabel(String value, bool english) {
-  if (!english) return value;
-  return switch (value) {
-    'နေ့စဉ်' => 'Everyday',
-    'ရုံး/ကျောင်း' => 'Work / school',
-    'ညနေ/ပွဲ' => 'Evening / event',
-    _ => value,
-  };
-}
+    ink = Color(0xff222222),
+    muted = Color(0xff717171),
+    softBorder = Color(0xffebebeb),
+    searchBorder = Color(0xffdddddd),
+    hoverGrey = Color(0xfff7f7f7);
+// English-only UI: occasion values are stored/displayed in English.
+String occasionLabel(String value, bool english) => value;
 
 void main() => runApp(const Scently());
 
@@ -74,8 +70,9 @@ final demo = [
     'brand': 'JO MALONE LONDON',
     'name': 'English Pear & Freesia',
     'family': 'Floral',
-    'occasion': 'နေ့စဉ်',
-    'description': 'သစ်တော်သီးရဲ့ လတ်ဆတ်ချိုမြိန်မှုနဲ့ freesia ပန်းရနံ့ ပေါင်းစပ်ထားတဲ့ နူးညံ့သောအနံ့။',
+    'occasion': 'Everyday',
+    'description':
+        'Fresh pear and soft freesia make a gentle, clean everyday scent.',
     'descriptionEn':
         'Fresh pear and soft freesia make a gentle, clean everyday scent.',
     'notes': ['Pear', 'Freesia', 'Patchouli'],
@@ -90,60 +87,66 @@ final demo = [
     'brand': 'DIPTYQUE',
     'name': 'Philosykos',
     'family': 'Woody',
-    'occasion': 'နေ့စဉ်',
-    'description': 'သဖန်းပင်အရွက်၊ သစ်သားနဲ့ နို့နှစ်လို ချောမွေ့မှုပါဝင်တဲ့ အေးငြိမ်သောအနံ့။',
+    'occasion': 'Everyday',
+    'description': 'Green fig leaves, warm wood and a smooth milky finish.',
     'descriptionEn': 'Green fig leaves, warm wood and a smooth milky finish.',
     'notes': ['Fig', 'Green leaves', 'Wood'],
     'color': 'ffd9e1d4',
+    'images': ['assets/images/fig-editorial.png'],
   },
   {
     'id': 'morning',
     'brand': 'MAISON MARGIELA',
     'name': 'Lazy Sunday Morning',
     'family': 'Musk',
-    'occasion': 'ရုံး/ကျောင်း',
-    'description': 'အဝတ်သန့်သန့်နဲ့ နံနက်ခင်းအလင်းရောင်ကို သတိရစေတဲ့ ပျော့ပျောင်းသော musk အနံ့။',
+    'occasion': 'Work / school',
+    'description':
+        'Soft musk with the feeling of clean sheets and morning light.',
     'descriptionEn':
         'Soft musk with the feeling of clean sheets and morning light.',
     'notes': ['Lily', 'Iris', 'White musk'],
     'color': 'ffe9e4dd',
+    'images': ['assets/images/morning-editorial.png'],
   },
   {
     'id': 'santal',
     'brand': 'LE LABO',
     'name': 'Santal 33',
     'family': 'Woody',
-    'occasion': 'ညနေ/ပွဲ',
-    'description': 'Sandalwood နဲ့ leather အရိပ်အမြွက်ပါဝင်တဲ့ ထင်ရှားပြီး တည်ငြိမ်သောအနံ့။',
+    'occasion': 'Evening / event',
+    'description':
+        'A distinctive, calm blend of sandalwood and a hint of leather.',
     'descriptionEn':
         'A distinctive, calm blend of sandalwood and a hint of leather.',
     'notes': ['Sandalwood', 'Cardamom', 'Leather'],
     'color': 'ffe2d9ca',
+    'images': ['assets/images/santal-editorial.png'],
   },
   {
     'id': 'chance',
     'brand': 'CHANEL',
     'name': 'Chance Eau Tendre',
     'family': 'Floral',
-    'occasion': 'နေ့စဉ်',
+    'occasion': 'Everyday',
     'description':
-        'အသီးနဲ့ ပန်းရနံ့ကို ပေါ့ပါးစွာ ခံစားရပြီး နေ့စဉ်သုံးရလွယ်တဲ့အနံ့။',
+        'A light fruity floral scent that is easy to wear every day.',
     'descriptionEn':
         'A light fruity floral scent that is easy to wear every day.',
     'notes': ['Grapefruit', 'Jasmine', 'Musk'],
     'color': 'fff0dfdf',
+    'images': ['assets/images/chance-editorial.png'],
   },
   {
     'id': 'afrique',
     'brand': 'BYREDO',
     'name': 'Bal d’Afrique',
     'family': 'Fresh',
-    'occasion': 'ညနေ/ပွဲ',
-    'description':
-        'Citrus လတ်ဆတ်မှုနဲ့ ပူနွေးတဲ့ wood ရနံ့တို့ ချိန်ညှိထားသောအနံ့။',
+    'occasion': 'Evening / event',
+    'description': 'Fresh citrus balanced with warm woods.',
     'descriptionEn': 'Fresh citrus balanced with warm woods.',
     'notes': ['Bergamot', 'Violet', 'Vetiver'],
     'color': 'ffeae3c8',
+    'images': ['assets/images/afrique-editorial.png'],
   },
 ].map((x) => Perfume(x)).toList();
 
@@ -156,13 +159,15 @@ class Scently extends StatefulWidget {
 class _ScentlyState extends State<Scently> {
   final navKey = GlobalKey<NavigatorState>();
   final searchController = TextEditingController();
+  final searchFocus = FocusNode();
+  final discoverController = ScrollController();
   int tab = 0;
-  bool english = false;
+  // English-only UI (legacy stored preference is ignored).
+  bool english = true;
   List<String> categories = [...defaultCategories];
   List<String> questionsMm = [...defaultQuestionsMm];
   List<String> questionsEn = [...defaultQuestionsEn];
-  String t(String my, String en) => english ? en : my;
-  String query = '', family = 'အားလုံး', occasion = 'အားလုံး';
+  String query = '', family = 'All', occasion = 'All';
   int? budget;
   List<Perfume> items = demo;
   Map<String, String> familyOverrides = {};
@@ -175,8 +180,26 @@ class _ScentlyState extends State<Scently> {
     load();
   }
 
+  /// Collapsing the compact pill back to the full Airbnb search bar.
+  void expandSearch({bool focus = false}) {
+    if (discoverController.hasClients) {
+      discoverController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOut,
+      );
+    }
+    if (focus) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => searchFocus.requestFocus(),
+      );
+    }
+  }
+
   @override
   void dispose() {
+    discoverController.dispose();
+    searchFocus.dispose();
     searchController.dispose();
     super.dispose();
   }
@@ -197,8 +220,7 @@ class _ScentlyState extends State<Scently> {
             item.family = familyOverrides[item.id]!;
           }
         }
-        english = p.getBool('english') ?? false;
-        englishMode = english;
+        english = true;
         categories =
             p.getStringList('admin_categories') ?? [...defaultCategories];
         final customQuestions = p.getString('admin_questions');
@@ -241,7 +263,9 @@ class _ScentlyState extends State<Scently> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'Catalog အသစ် မဖွင့်နိုင်ပါ။ ပြန်စမ်းကြည့်ပါ။');
+        setState(
+          () => error = 'Could not load the latest catalog. Please try again.',
+        );
       }
     }
   }
@@ -290,20 +314,53 @@ class _ScentlyState extends State<Scently> {
             '${p.brand} ${p.name}'.toLowerCase().contains(
               query.toLowerCase(),
             ) &&
-            (family == 'အားလုံး' || p.family == family) &&
-            (occasion == 'အားလုံး' || p.occasion == occasion) &&
+            (family == 'All' || p.family == family) &&
+            (occasion == 'All' || p.occasion == occasion) &&
             (budget == null || p.affordable(budget!)),
       )
       .toList();
-  void open(Perfume p) => navKey.currentState!.push(
+  MaterialPageRoute _detailRoute(Perfume p) => MaterialPageRoute(
+    builder: (_) => Detail(
+      p: p,
+      english: english,
+      isSaved: saved.contains(p.id),
+      initialNote: notes[p.id] ?? '',
+      onSave: () => save(p.id),
+      onNote: (v) => note(p.id, v),
+      allPerfumes: items,
+      onOpenPerfume: openReplacement,
+      onGoTab: (i) {
+        if (navKey.currentState!.canPop()) navKey.currentState!.pop();
+        setState(() => tab = i);
+      },
+      onOpenFilters: () {
+        if (navKey.currentState!.canPop()) navKey.currentState!.pop();
+        setState(() => tab = 0);
+        WidgetsBinding.instance.addPostFrameCallback((_) => showFilters());
+      },
+      onSearchFamily: (f) {
+        if (navKey.currentState!.canPop()) navKey.currentState!.pop();
+        setState(() {
+          tab = 0;
+          family = f;
+        });
+        expandSearch();
+      },
+    ),
+  );
+  void open(Perfume p) => navKey.currentState!.push(_detailRoute(p));
+
+  /// Switch to another perfume at the current place (detail → detail).
+  void openReplacement(Perfume p) =>
+      navKey.currentState!.pushReplacement(_detailRoute(p));
+  void openQuiz() => navKey.currentState!.push(
     MaterialPageRoute(
-      builder: (_) => Detail(
-        p: p,
+      builder: (_) => Quiz(
+        items: items,
+        onOpen: open,
         english: english,
-        isSaved: saved.contains(p.id),
-        initialNote: notes[p.id] ?? '',
-        onSave: () => save(p.id),
-        onNote: (v) => note(p.id, v),
+        categories: categories,
+        questions: english ? questionsEn : questionsMm,
       ),
     ),
   );
@@ -314,79 +371,114 @@ class _ScentlyState extends State<Scently> {
     title: 'Scently',
     theme: ThemeData(
       useMaterial3: true,
-      scaffoldBackgroundColor: paper,
-      colorScheme: ColorScheme.fromSeed(seedColor: coral, surface: paper),
+      scaffoldBackgroundColor: Colors.white,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: coral,
+        primary: coral,
+        onPrimary: Colors.white,
+        surface: Colors.white,
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: ink,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       textTheme: ThemeData.light().textTheme.apply(
         bodyColor: ink,
         displayColor: ink,
       ),
     ),
-    home: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1180),
-            child: IndexedStack(
-              index: tab,
-              children: [discover(), quizHome(), wishlist(), about()],
+    home: Builder(
+      builder: (appContext) {
+        final width = MediaQuery.sizeOf(appContext).width;
+        final desktop = width >= 700;
+        return Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                if (desktop) desktopHeader(width),
+                Expanded(
+                  child: IndexedStack(
+                    index: tab,
+                    children: [
+                      discover(desktop),
+                      centeredPage(quizHome()),
+                      centeredPage(wishlist()),
+                      centeredPage(about()),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-      ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xffeeeeee))),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Row(
-                children: [
-                  navItem(0, Icons.search_rounded, t('ရှာဖွေ', 'Explore')),
-                  navItem(
-                    1,
-                    Icons.auto_awesome_outlined,
-                    t('အနံ့ရွေး', 'Quiz'),
+          bottomNavigationBar: desktop
+              ? null
+              : Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: softBorder)),
                   ),
-                  navItem(
-                    2,
-                    Icons.favorite_border_rounded,
-                    t('သိမ်းထား', 'Saved'),
+                  child: SafeArea(
+                    top: false,
+                    child: Row(
+                      children: [
+                        navItem(0, Icons.search_rounded, 'Explore'),
+                        navItem(1, Icons.auto_awesome_outlined, 'Quiz'),
+                        navItem(2, Icons.favorite_border_rounded, 'Saved'),
+                        navItem(3, Icons.person_outline_rounded, 'About'),
+                      ],
+                    ),
                   ),
-                  navItem(
-                    3,
-                    Icons.person_outline_rounded,
-                    t('အကြောင်း', 'About'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+                ),
+        );
+      },
     ),
   );
+
+  Widget centeredPage(Widget child) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 850),
+      child: child,
+    ),
+  );
+
+  /// Horizontal page inset: 40px on wide desktop, 24px on phone/tablet
+  /// (same rhythm as Airbnb's layouts).
+  double pagePad(double width) => width >= 1200 ? 40 : 24;
+
+  /// How many square listing cards fit across a desktop rail. Airbnb shows
+  /// roughly seven cards on a wide window, fewer as the window narrows.
+  int railCols(double width) => switch (width) {
+    >= 1680 => 7,
+    >= 1180 => 6,
+    >= 1024 => 5,
+    >= 820 => 4,
+    _ => 3,
+  };
 
   Widget navItem(int index, IconData icon, String label) => Expanded(
     child: InkWell(
       onTap: () => setState(() => tab = index),
       child: SizedBox(
-        height: 68,
+        height: 62,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 24, color: tab == index ? coral : muted),
+            Icon(icon, size: 24, color: tab == index ? ink : muted),
             const SizedBox(height: 3),
             Text(
               label,
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: tab == index ? FontWeight.w700 : FontWeight.w500,
-                color: tab == index ? coral : muted,
+                fontWeight: tab == index ? FontWeight.w600 : FontWeight.w500,
+                color: tab == index ? ink : muted,
               ),
             ),
           ],
@@ -395,310 +487,1213 @@ class _ScentlyState extends State<Scently> {
     ),
   );
 
-  Widget header() => Row(
-    children: [
-      const Icon(Icons.spa_rounded, color: coral, size: 29),
-      const SizedBox(width: 7),
-      const Text(
-        'scently',
-        style: TextStyle(
-          fontSize: 25,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -1.2,
+  Widget brand() => InkWell(
+    onTap: () {
+      setState(() => tab = 0);
+      expandSearch();
+    },
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.spa_rounded, color: coral, size: 32),
+        SizedBox(width: 6),
+        Text(
+          'scently',
+          style: TextStyle(
+            color: coral,
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1.2,
+          ),
         ),
-      ),
-      const Spacer(),
-      if (MediaQuery.sizeOf(context).width > 500) ...[
-        const Icon(Icons.location_on_outlined, color: muted, size: 16),
-        const SizedBox(width: 3),
-        const Text('Yangon, MM', style: TextStyle(fontSize: 12, color: muted)),
-        const SizedBox(width: 14),
       ],
-      TextButton(
-        onPressed: () async {
-          setState(() {
-            english = !english;
-            englishMode = english;
-          });
-          (await SharedPreferences.getInstance()).setBool('english', english);
-        },
-        style: TextButton.styleFrom(foregroundColor: ink),
-        child: Text(
-          english ? 'မြန်မာ' : 'EN',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-    ],
+    ),
   );
 
-  Widget discover() => RefreshIndicator(
-    color: coral,
-    onRefresh: refresh,
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-      children: [
-        header(),
-        const SizedBox(height: 30),
-        Text(
-          'Find your\nkind of scent.',
-          style: TextStyle(
-            fontSize: MediaQuery.sizeOf(context).width < 600 ? 36 : 48,
-            height: 1.06,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -1.8,
-          ),
+  Widget header() => MediaQuery.sizeOf(context).width >= 700
+      ? const SizedBox.shrink()
+      : Row(children: [brand(), const Spacer()]);
+
+  /// Right-hand desktop actions: only Airbnb's pill-shaped user-account
+  /// menu (hamburger + avatar) lives at this place.
+  Widget _headerActions(double width) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      PopupMenuButton<String>(
+        tooltip: 'Account',
+        color: Colors.white,
+        offset: const Offset(0, 52),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: softBorder),
         ),
-        const SizedBox(height: 10),
-        Text(
-          t(
-            'ကိုယ်နဲ့လိုက်ဖက်တဲ့ ရေမွှေးကို ရှာဖွေပါ။',
-            'Discover a fragrance that feels like you.',
-          ),
-          style: const TextStyle(color: muted, fontSize: 15),
-        ),
-        const SizedBox(height: 23),
-        Container(
+        onSelected: (v) {
+          if (v == 'saved') setState(() => tab = 2);
+          if (v == 'about') setState(() => tab = 3);
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: const Color(0xffe8e8e8)),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: searchBorder),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x12000000),
-                blurRadius: 16,
-                offset: Offset(0, 5),
+                color: Color(0x14000000),
+                blurRadius: 6,
+                offset: Offset(0, 2),
               ),
             ],
           ),
-          child: Row(
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(left: 18, right: 8),
-                child: Icon(Icons.search_rounded, color: ink, size: 24),
-              ),
-              Expanded(
-                child: TextField(
-                  controller: searchController,
-                  onChanged: (v) => setState(() => query = v),
-                  decoration: InputDecoration(
-                    hintText: t(
-                      'Brand သို့မဟုတ် ရေမွှေးအမည်',
-                      'Search brands or perfumes',
-                    ),
-                    hintStyle: const TextStyle(color: muted, fontSize: 14),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 17),
-                  ),
-                ),
-              ),
-              if (query.isNotEmpty)
-                IconButton(
-                  tooltip: t('ရှင်းမယ်', 'Clear search'),
-                  onPressed: () => setState(() {
-                    searchController.clear();
-                    query = '';
-                  }),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: IconButton.filled(
-                  tooltip: t('စစ်ထုတ်မယ်', 'Filters'),
-                  onPressed: showFilters,
-                  style: IconButton.styleFrom(
-                    backgroundColor: coral,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.tune_rounded, size: 20),
+              Icon(Icons.menu_rounded, size: 16, color: ink),
+              SizedBox(width: 8),
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: Color(0xff6a6a6a),
+                child: Icon(
+                  Icons.person_rounded,
+                  size: 18,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 25),
-        Row(
-          children: [
-            Text(
-              t('ရေမွှေးများ', 'Perfumes'),
-              style: const TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.5,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              english ? '${results.length} scents' : '${results.length} မျိုး',
-              style: const TextStyle(color: muted, fontSize: 13),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: ['အားလုံး', ...categories]
-                .map(
-                  (v) => Padding(
-                    padding: const EdgeInsets.only(right: 9),
-                    child: ChoiceChip(
-                      label: Text(v == 'အားလုံး' ? t('အားလုံး', 'All') : v),
-                      selected: family == v,
-                      onSelected: (_) => setState(() => family = v),
-                      showCheckmark: false,
-                      backgroundColor: Colors.white,
-                      selectedColor: ink,
-                      side: BorderSide(
-                        color: family == v ? ink : const Color(0xffdedede),
-                      ),
-                      labelStyle: TextStyle(
-                        color: family == v ? Colors.white : ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-        if (occasion != 'အားလုံး' || budget != null) ...[
-          const SizedBox(height: 11),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (occasion != 'အားလုံး')
-                Chip(
-                  label: Text(occasionLabel(occasion, english)),
-                  onDeleted: () => setState(() => occasion = 'အားလုံး'),
-                ),
-              if (budget != null)
-                Chip(
-                  label: Text('≤${budget! ~/ 1000},000 MMK'),
-                  onDeleted: () => setState(() => budget = null),
-                ),
-            ],
-          ),
-        ],
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              error!,
-              style: const TextStyle(color: Colors.deepOrange),
-            ),
-          ),
-        const SizedBox(height: 18),
-        if (results.isEmpty)
-          empty(
-            t('ရလဒ် မတွေ့ပါ', 'No results'),
-            t(
-              'Search သို့မဟုတ် filter ကို ပြန်ပြင်ကြည့်ပါ။',
-              'Try changing your search or filters.',
-            ),
-            () => setState(() {
-              searchController.clear();
-              query = '';
-              family = 'အားလုံး';
-              occasion = 'အားလုံး';
-              budget = null;
-            }),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final columns = width >= 900
-                  ? 3
-                  : width >= 580
-                  ? 2
-                  : 1;
-              const gap = 18.0;
-              final tileWidth = (width - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: 26,
-                children: results
-                    .map((p) => SizedBox(width: tileWidth, child: card(p)))
-                    .toList(),
-              );
-            },
-          ),
-        const SizedBox(height: 30),
-        InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => setState(() => tab = 1),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-            decoration: BoxDecoration(
-              color: sage,
-              borderRadius: BorderRadius.circular(20),
-            ),
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            enabled: false,
             child: Row(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: Color(0xff6a6a6a),
+                  child: Icon(
+                    Icons.person_rounded,
+                    size: 24,
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: coral,
-                    size: 27,
                   ),
                 ),
-                const SizedBox(width: 16),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        t(
-                          'ဘာအနံ့ကြိုက်လဲ မသေချာဘူးလား?',
-                          'Not sure where to start?',
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 17,
+                        'Guest user',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
                         ),
                       ),
-                      const SizedBox(height: 3),
                       Text(
-                        t(
-                          'မေးခွန်း ၄ ခုဖြေပြီး ရှာဖွေပါ',
-                          'Take the 4 question scent quiz',
-                        ),
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        'Local demo account',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: muted),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.arrow_forward_rounded, color: ink),
+              ],
+            ),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
+          const PopupMenuItem(value: 'about', child: Text('About')),
+        ],
+      ),
+    ],
+  );
+
+  Widget _desktopCategory(String v, double width) {
+    final selected = family == v && tab == 0;
+    final color = selected ? ink : const Color(0xff6a6a6a);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() {
+        family = v;
+        tab = 0;
+      }),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(categoryIcon(v), size: 26, color: color),
+            const SizedBox(height: 4),
+            if (width >= 900)
+              Text(
+                v == 'All' ? 'All' : v,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            const SizedBox(height: 7),
+            Container(
+              width: 36,
+              height: 2,
+              color: selected ? ink : Colors.transparent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<BoxShadow> get _pillShadow => const [
+    BoxShadow(color: Color(0x14000000), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x0d000000), blurRadius: 12, offset: Offset(0, 4)),
+  ];
+
+  Widget _bigSearchSegment({
+    required int flex,
+    required String label,
+    required Widget child,
+    VoidCallback? onTap,
+    bool selected = false,
+  }) => Expanded(
+    flex: flex,
+    child: InkWell(
+      onTap: onTap,
+      hoverColor: hoverGrey,
+      customBorder: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? hoverGrey : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+                color: ink,
+              ),
+            ),
+            child,
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _segmentValue(String text, bool selected) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: 14,
+      height: 1.25,
+      color: selected ? ink : muted,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    ),
+  );
+
+  Widget _compactSegment(
+    String text,
+    VoidCallback onTap, {
+    bool selected = false,
+  }) => Expanded(
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: ink,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _bigSearchPill() => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 850),
+    child: Container(
+      height: 66,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: searchBorder),
+        boxShadow: _pillShadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _bigSearchSegment(
+              flex: 3,
+              label: 'What',
+              child: TextField(
+                controller: searchController,
+                focusNode: searchFocus,
+                maxLines: 1,
+                onChanged: (v) => setState(() => query = v),
+                style: const TextStyle(fontSize: 14, height: 1.25, color: ink),
+                decoration: const InputDecoration(
+                  hintText: 'Search fragrances',
+                  hintStyle: TextStyle(
+                    fontSize: 14,
+                    height: 1.25,
+                    color: muted,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+            Center(child: Container(width: 1, height: 32, color: softBorder)),
+            _bigSearchSegment(
+              flex: 2,
+              label: 'When',
+              selected: occasion != 'All',
+              onTap: showFilters,
+              child: _segmentValue(
+                occasion == 'All'
+                    ? 'Any occasion'
+                    : occasionLabel(occasion, english),
+                occasion != 'All',
+              ),
+            ),
+            Center(child: Container(width: 1, height: 32, color: softBorder)),
+            _bigSearchSegment(
+              flex: 2,
+              label: 'Budget',
+              selected: budget != null,
+              onTap: showFilters,
+              child: _segmentValue(
+                budget == null ? 'Any budget' : '≤${budget! ~/ 1000},000 MMK',
+                budget != null,
+              ),
+            ),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    searchFocus.unfocus();
+                    expandSearch();
+                  },
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: coral,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.search_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _compactPill() => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 560),
+    child: Container(
+      height: 48,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: searchBorder),
+        boxShadow: _pillShadow,
+      ),
+      child: Row(
+        children: [
+          _compactSegment(
+            family == 'All' ? 'Any scent' : family,
+            () => expandSearch(focus: true),
+            selected: family != 'All',
+          ),
+          Container(width: 1, height: 24, color: softBorder),
+          _compactSegment(
+            occasion == 'All'
+                ? 'Any occasion'
+                : occasionLabel(occasion, english),
+            showFilters,
+            selected: occasion != 'All',
+          ),
+          Container(width: 1, height: 24, color: softBorder),
+          _compactSegment(
+            budget == null ? 'Any budget' : '≤${budget! ~/ 1000},000 MMK',
+            showFilters,
+            selected: budget != null,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => expandSearch(focus: true),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: coral,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.white,
+                  size: 17,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// Desktop header that morphs smoothly with scroll: between offset 0 and
+  /// 240 the categories + big search pill shrink/crossfade into Airbnb's
+  /// compact pill, and scrolling back up reverses the same transition.
+  Widget desktopHeader(double width) => ListenableBuilder(
+    listenable: discoverController,
+    builder: (context, _) {
+      final offset = discoverController.hasClients
+          ? discoverController.offset
+          : 0.0;
+      final p = tab == 0 ? (offset / 240).clamp(0.0, 1.0) : 0.0;
+      return _desktopHeaderContent(width, p);
+    },
+  );
+
+  Widget _desktopHeaderContent(double width, double p) {
+    final pad = pagePad(width);
+    // Sequential Airbnb-style choreography (never overlap everything):
+    // 1) categories fade/slide out and the big pill shrinks away,
+    // 2) only then does the compact pill fade/scale in at the centre.
+    // Scrolling back to the top plays the same stages in reverse.
+    final catOut = (p / 0.35).clamp(0.0, 1.0);
+    final bigOut = (p / 0.55).clamp(0.0, 1.0);
+    final compactIn = ((p - 0.45) / 0.55).clamp(0.0, 1.0);
+    return Container(
+      padding: EdgeInsets.fromLTRB(pad, 14, pad, 20 - 8 * p),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: softBorder)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              brand(),
+              Expanded(
+                child: SizedBox(
+                  height: 68,
+                  child: Stack(
+                    children: [
+                      if (catOut < 1)
+                        Center(
+                          child: Opacity(
+                            opacity: 1 - catOut,
+                            child: IgnorePointer(
+                              ignoring: catOut > 0.3,
+                              child: Transform.translate(
+                                offset: Offset(0, -10 * catOut),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: ['All', ...categories]
+                                      .map((v) => _desktopCategory(v, width))
+                                      .toList(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (compactIn > 0)
+                        Center(
+                          child: Opacity(
+                            opacity: compactIn,
+                            child: IgnorePointer(
+                              ignoring: compactIn < 0.5,
+                              child: Transform.scale(
+                                scale: 0.94 + 0.06 * compactIn,
+                                child: _compactPill(),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              _headerActions(width),
+            ],
+          ),
+          if (tab == 0 && bigOut < 1)
+            ClipRect(
+              child: SizedBox(
+                height: 84 * (1 - bigOut),
+                // OverflowBox gives the pill column its natural height
+                // inside the shrinking box, so layout never overflows;
+                // the ClipRect above hides the cropped part.
+                child: OverflowBox(
+                  maxHeight: 84,
+                  alignment: Alignment.topCenter,
+                  child: Opacity(
+                    opacity: 1 - bigOut,
+                    child: IgnorePointer(
+                      ignoring: bigOut > 0.1,
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 18),
+                          Center(child: _bigSearchPill()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  IconData categoryIcon(String value) => switch (value) {
+    'Floral' => Icons.local_florist_outlined,
+    'Fresh' => Icons.air_rounded,
+    'Woody' => Icons.park_outlined,
+    'Musk' => Icons.auto_awesome_outlined,
+    _ => Icons.public_rounded,
+  };
+
+  Widget _mobileChip(
+    String label,
+    IconData icon,
+    bool selected,
+    VoidCallback onTap,
+  ) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? ink : searchBorder,
+            width: selected ? 1.5 : 1,
+          ),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: ink),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget mobileDiscoverHeader() => Container(
+    decoration: const BoxDecoration(color: Colors.white),
+    padding: const EdgeInsets.only(top: 10, bottom: 12),
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Container(
+            height: 56,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: searchBorder),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+                BoxShadow(
+                  color: Color(0x0d000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(left: 20, right: 11),
+                  child: Icon(Icons.search_rounded, size: 20, color: ink),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: searchController,
+                    focusNode: searchFocus,
+                    onChanged: (v) => setState(() => query = v),
+                    style: const TextStyle(fontSize: 15, color: ink),
+                    decoration: InputDecoration(
+                      hintText: 'Start your search',
+                      hintStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: ink,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Filters',
+                  onPressed: showFilters,
+                  icon: const Icon(Icons.tune_rounded, size: 20, color: ink),
+                ),
+                const SizedBox(width: 6),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 27),
-        const SizedBox(height: 30),
-        Text(
-          t(
-            'DEMO CATALOG · ဆိုင်နှင့် sample အချက်အလက် မအတည်ပြုရသေးပါ။',
-            'DEMO CATALOG · Shop and sample details are not verified.',
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['All', ...categories]
+                        .map(
+                          (v) => _mobileChip(
+                            v,
+                            categoryIcon(v),
+                            family == v,
+                            () => setState(() => family = v),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ),
+            ],
           ),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 10, color: muted),
         ),
       ],
     ),
   );
+
+  Widget _familiesRail(double pad) {
+    final families = categories;
+    String subtitle(String v) => switch (v) {
+      'Floral' => 'Soft floral scents',
+      'Fresh' => 'Fresh & clean scents',
+      'Woody' => 'Warm woody scents',
+      'Musk' => 'Soft clean scents',
+      _ => 'Explore scents',
+    };
+    return SizedBox(
+      height: 202,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: pad),
+        itemCount: families.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) {
+          final v = families[i];
+          Perfume? item;
+          for (final p in items) {
+            if (p.family == v) {
+              item = p;
+              break;
+            }
+          }
+          item ??= items.isEmpty ? null : items.first;
+          return InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => family = v),
+            child: SizedBox(
+              width: 124,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 124,
+                      height: 124,
+                      child: item == null
+                          ? Container(
+                              color: sage,
+                              child: Icon(
+                                categoryIcon(v),
+                                color: muted,
+                                size: 32,
+                              ),
+                            )
+                          : item.images.isEmpty
+                          ? scentArtwork(item)
+                          : item.images.first.startsWith('http')
+                          ? Image.network(
+                              item.images.first,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => scentArtwork(item!),
+                            )
+                          : Image.asset(
+                              item.images.first,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => scentArtwork(item!),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    v,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    subtitle(v),
+                    maxLines: 2,
+                    style: const TextStyle(fontSize: 14, color: muted),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget discover(bool desktop) {
+    final filtered =
+        query.isNotEmpty ||
+        family != 'All' ||
+        occasion != 'All' ||
+        budget != null;
+    final all = results;
+    final everyday = all
+        .where((p) => p.occasion == 'Everyday' || p.occasion == 'Work / school')
+        .toList();
+    final evening = all.where((p) => p.occasion == 'Evening / event').toList();
+    final width = MediaQuery.sizeOf(context).width;
+    final pad = pagePad(width);
+    final gap = desktop ? 24.0 : 16.0;
+    final cardWidth = desktop
+        ? (width - pad * 2 - (railCols(width) - 1) * 24) / railCols(width)
+        : (width * 0.76).clamp(250.0, 330.0);
+    return Column(
+      children: [
+        if (!desktop) mobileDiscoverHeader(),
+        Expanded(
+          child: RefreshIndicator(
+            color: coral,
+            onRefresh: refresh,
+            child: ListView(
+              controller: discoverController,
+              children: [
+                if (desktop && !filtered) const SizedBox(height: 32),
+                if (!desktop && !filtered) ...[
+                  const SizedBox(height: 22),
+                  sectionTitle('Scent families for you', false),
+                  const SizedBox(height: 14),
+                  _familiesRail(pad),
+                  const SizedBox(height: 26),
+                ],
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Colors.deepOrange),
+                    ),
+                  ),
+                if (all.isEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 30, pad, 30),
+                    child: empty(
+                      'No results',
+                      'Try changing your search or filters.',
+                      () => setState(() {
+                        searchController.clear();
+                        query = '';
+                        family = 'All';
+                        occasion = 'All';
+                        budget = null;
+                      }),
+                    ),
+                  )
+                else if (filtered) ...[
+                  SizedBox(height: desktop ? 24 : 18),
+                  if (desktop) ...[
+                    // Photo-2 style sub-header: Filters pill + category chips.
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: pad),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: showFilters,
+                            child: Container(
+                              height: 38,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: searchBorder),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.tune_rounded,
+                                    size: 18,
+                                    color: ink,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Filters',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Container(width: 1, height: 24, color: searchBorder),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: ['All', ...categories]
+                                    .map(
+                                      (v) => _mobileChip(
+                                        v,
+                                        categoryIcon(v),
+                                        family == v,
+                                        () => setState(() => family = v),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  sectionTitle(
+                    desktop
+                        ? (family != 'All'
+                              ? '${all.length} scents in $family'
+                              : '${all.length} scents')
+                        : 'Search results · ${all.length}',
+                    desktop,
+                  ),
+                  const SizedBox(height: 18),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pad),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final split = desktop && width >= 1100;
+                        if (!split) {
+                          final tileWidth = desktop
+                              ? cardWidth
+                              : (constraints.maxWidth - gap) / 2;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: 28,
+                            children: all
+                                .map(
+                                  (p) => SizedBox(
+                                    width: tileWidth,
+                                    child: card(p),
+                                  ),
+                                )
+                                .toList(),
+                          );
+                        }
+                        // Wide desktop: 2-column listings on the left and
+                        // the pin panel on the right, like Airbnb results.
+                        final rightW = (constraints.maxWidth * 0.40).clamp(
+                          320.0,
+                          560.0,
+                        );
+                        final leftW = constraints.maxWidth - rightW - 24;
+                        final tileW = (leftW - 24) / 2;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 24,
+                                runSpacing: 28,
+                                children: all
+                                    .map(
+                                      (p) => SizedBox(
+                                        width: tileW,
+                                        child: card(p),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            SizedBox(
+                              width: rightW,
+                              height: 620,
+                              child: _resultsPanel(all),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ] else ...[
+                  scentRail(
+                    'Scents picked for you',
+                    all,
+                    desktop,
+                    cardWidth,
+                    pad,
+                    gap,
+                  ),
+                  if (everyday.isNotEmpty)
+                    scentRail(
+                      'Easy everyday scents',
+                      everyday,
+                      desktop,
+                      cardWidth,
+                      pad,
+                      gap,
+                    ),
+                  if (evening.isNotEmpty)
+                    scentRail(
+                      'For evenings & events',
+                      evening,
+                      desktop,
+                      cardWidth,
+                      pad,
+                      gap,
+                    ),
+                ],
+                const SizedBox(height: 4),
+                if (!filtered) _quizCta(pad),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'DEMO CATALOG · Images are illustrative, not product photos.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget scentRail(
+    String title,
+    List<Perfume> perfumes,
+    bool desktop,
+    double cardWidth,
+    double pad,
+    double gap,
+  ) => _ScentRail(
+    title: title,
+    perfumes: perfumes,
+    desktop: desktop,
+    cardWidth: cardWidth,
+    pad: pad,
+    gap: gap,
+    cardBuilder: card,
+  );
+
+  /// Quiz entry card on the discovery page (the header sparkle/text
+  /// buttons were removed, so the quiz lives here instead).
+  Widget _quizCta(double pad) => Padding(
+    padding: EdgeInsets.fromLTRB(pad, 2, pad, 26),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: openQuiz,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: softBorder),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Find my scent',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.4,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Answer 4 questions and we will pick scents for your occasion and budget.',
+                    style: TextStyle(fontSize: 14, height: 1.4, color: muted),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: openQuiz,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: coral,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('Start the quiz'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 110,
+                height: 110,
+                child: Image.asset(
+                  'assets/images/perfume-test-2.png',
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// Right-hand panel on wide filtered results: the first perfume's photo
+  /// with tappable price/family pins (the perfume equivalent of Airbnb's
+  /// map pins). Tapping a pin opens that perfume.
+  Widget _resultsPanel(List<Perfume> perfumes) {
+    if (perfumes.isEmpty) return const SizedBox.shrink();
+    final first = perfumes.first;
+    const spots = [
+      (0.16, 0.16),
+      (0.60, 0.12),
+      (0.30, 0.40),
+      (0.68, 0.46),
+      (0.18, 0.64),
+      (0.54, 0.76),
+    ];
+    Widget pin(Perfume p) {
+      final avail = p.visible.where((o) => o.available).toList()
+        ..sort((a, b) => a.price.compareTo(b.price));
+      final cheapest = avail.isEmpty ? null : avail.first;
+      return InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => open(p),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 6,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.spa_rounded, size: 12, color: coral),
+              const SizedBox(width: 4),
+              Text(
+                p.family,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+              Text(
+                cheapest != null
+                    ? ' · ${fmtPrice(cheapest.price)}'
+                    : ' · No sample',
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        color: sage,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            final h = c.maxHeight;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                if (first.images.isNotEmpty)
+                  first.images.first.startsWith('http')
+                      ? Image.network(
+                          first.images.first,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => scentArtwork(first),
+                        )
+                      : Image.asset(
+                          first.images.first,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => scentArtwork(first),
+                        )
+                else
+                  scentArtwork(first),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 90,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0x40000000)],
+                      ),
+                    ),
+                  ),
+                ),
+                for (var i = 0; i < perfumes.length; i++)
+                  Positioned(
+                    left: (spots[i % spots.length].$1 * w).clamp(
+                      8.0,
+                      (w - 150).clamp(8.0, double.infinity),
+                    ),
+                    top: spots[i % spots.length].$2 * h,
+                    child: pin(perfumes[i]),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget sectionTitle(String title, bool desktop, {VoidCallback? next}) {
+    final pad = pagePad(MediaQuery.sizeOf(context).width);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: pad),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+                color: ink,
+              ),
+            ),
+          ),
+          if (next != null) ...[
+            const SizedBox(width: 8),
+            circleNavButton(Icons.arrow_forward_rounded, next, true),
+          ],
+        ],
+      ),
+    );
+  }
 
   void showFilters() {
     var nextOccasion = occasion;
@@ -708,239 +1703,200 @@ class _ScentlyState extends State<Scently> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, updateSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xffd5d5d5),
-                      borderRadius: BorderRadius.circular(4),
+        builder: (sheetContext, updateSheet) {
+          // Live preview count so the user knows what the filters return.
+          final previewCount = items
+              .where(
+                (p) =>
+                    '${p.brand} ${p.name}'.toLowerCase().contains(
+                      query.toLowerCase(),
+                    ) &&
+                    (family == 'All' || p.family == family) &&
+                    (nextOccasion == 'All' || p.occasion == nextOccasion) &&
+                    (nextBudget == null || p.affordable(nextBudget!)),
+              )
+              .length;
+          Widget pill(String label, bool selected, VoidCallback onTap) =>
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: onTap,
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: selected ? ink : Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: selected ? ink : searchBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : ink,
                     ),
                   ),
                 ),
-                const SizedBox(height: 23),
-                Text(
-                  t('စစ်ထုတ်ရန်', 'Filters'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 24,
+              );
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close_rounded, color: ink),
+                      ),
+                      Expanded(
+                        child: Text(
+                          'Filters',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 48),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  t('သုံးမယ့်နေရာ', 'Occasion'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: ['အားလုံး', 'နေ့စဉ်', 'ရုံး/ကျောင်း', 'ညနေ/ပွဲ']
-                      .map(
-                        (v) => ChoiceChip(
-                          label: Text(
-                            v == 'အားလုံး'
-                                ? t('အားလုံး', 'All')
-                                : occasionLabel(v, english),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Occasion',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children:
+                        ['All', 'Everyday', 'Work / school', 'Evening / event']
+                            .map(
+                              (v) => pill(
+                                v == 'All' ? 'All' : occasionLabel(v, english),
+                                nextOccasion == v,
+                                () => updateSheet(() => nextOccasion = v),
+                              ),
+                            )
+                            .toList(),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Sample budget',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [null, 10000, 20000, 50000]
+                        .map(
+                          (v) => pill(
+                            v == null ? 'All' : '≤${v ~/ 1000},000 MMK',
+                            nextBudget == v,
+                            () => updateSheet(() => nextBudget = v),
                           ),
-                          selected: nextOccasion == v,
-                          onSelected: (_) =>
-                              updateSheet(() => nextOccasion = v),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  t('Sample budget', 'Sample budget'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [null, 10000, 20000, 50000]
-                      .map(
-                        (v) => ChoiceChip(
-                          label: Text(
-                            v == null
-                                ? t('အားလုံး', 'All')
-                                : '≤${v ~/ 1000},000 MMK',
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 28),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: TextButton(
+                          onPressed: () => updateSheet(() {
+                            nextOccasion = 'All';
+                            nextBudget = null;
+                          }),
+                          child: Text(
+                            'Clear all',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: ink,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                            ),
                           ),
-                          selected: nextBudget == v,
-                          onSelected: (_) => updateSheet(() => nextBudget = v),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 26),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () => updateSheet(() {
-                        nextOccasion = 'အားလုံး';
-                        nextBudget = null;
-                      }),
-                      child: Text(
-                        t('ရှင်းမယ်', 'Clear all'),
-                        style: const TextStyle(
-                          color: ink,
-                          decoration: TextDecoration.underline,
                         ),
                       ),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() {
-                          occasion = nextOccasion;
-                          budget = nextBudget;
-                        });
-                        Navigator.pop(sheetContext);
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: ink,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 25,
-                          vertical: 15,
+                      const Spacer(),
+                      Flexible(
+                        child: FilledButton(
+                          onPressed: () {
+                            setState(() {
+                              occasion = nextOccasion;
+                              budget = nextBudget;
+                            });
+                            Navigator.pop(sheetContext);
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: ink,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                            ),
+                          ),
+                          child: Text(
+                            previewCount == 1
+                                ? 'Show 1 result'
+                                : 'Show $previewCount results',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
-                      child: Text(t('ရလဒ် ကြည့်မယ်', 'Show results')),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget card(Perfume p) => InkWell(
-    borderRadius: BorderRadius.circular(18),
-    onTap: () => open(p),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AspectRatio(
-          aspectRatio: 1.12,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(17),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (p.images.isNotEmpty)
-                  p.images.first.startsWith('http')
-                      ? Image.network(
-                          p.images.first,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => scentArtwork(p),
-                        )
-                      : Image.asset(
-                          p.images.first,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => scentArtwork(p),
-                        )
-                else
-                  scentArtwork(p),
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Text(
-                      p.family,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton.filledTonal(
-                    tooltip: saved.contains(p.id)
-                        ? t('သိမ်းထားမှုဖယ်မယ်', 'Remove from saved')
-                        : t('သိမ်းမယ်', 'Save scent'),
-                    onPressed: () => save(p.id),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: .95),
-                      foregroundColor: coral,
-                    ),
-                    icon: Icon(
-                      saved.contains(p.id)
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 21,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 11),
-        Text(
-          p.brand,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 11,
-            color: muted,
-            fontWeight: FontWeight.w700,
-            letterSpacing: .7,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          p.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.3,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          '${p.family} · ${occasionLabel(p.occasion, english)}',
-          style: const TextStyle(fontSize: 13, color: muted),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          p.visible.any((o) => o.available)
-              ? t('Sample ရနိုင်သည်', 'Sample available')
-              : t('Sample offer မရှိသေးပါ', 'No sample offer yet'),
-          style: const TextStyle(
-            fontSize: 12,
-            color: ink,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget card(Perfume p) {
+    final available = p.visible.where((o) => o.available).toList()
+      ..sort((a, b) => a.price.compareTo(b.price));
+    final cheapest = available.isEmpty ? null : available.first;
+    return _PerfumeCard(
+      p: p,
+      saved: saved.contains(p.id),
+      cheapestPrice: cheapest?.price,
+      occasionText: occasionLabel(p.occasion, english),
+      onTap: () => open(p),
+      onSave: () => save(p.id),
+      artwork: scentArtwork,
+    );
+  }
 
   Widget scentArtwork(Perfume p) => Container(
     decoration: BoxDecoration(
@@ -988,7 +1944,7 @@ class _ScentlyState extends State<Scently> {
       header(),
       const SizedBox(height: 26),
       ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(12),
         child: SizedBox(
           height: 240,
           child: Stack(
@@ -1003,8 +1959,8 @@ class _ScentlyState extends State<Scently> {
                 child: Padding(
                   padding: EdgeInsets.all(16),
                   child: CircleAvatar(
-                    backgroundColor: paper,
-                    child: Icon(Icons.auto_awesome, color: forest),
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.auto_awesome, color: ink),
                   ),
                 ),
               ),
@@ -1013,35 +1969,22 @@ class _ScentlyState extends State<Scently> {
         ),
       ),
       const SizedBox(height: 22),
-      Text(
+      const Text(
         'Find my scent',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontFamily: 'serif', fontSize: 38),
-      ),
-      const SizedBox(height: 14),
-      Text(
-        t(
-          'ကိုယ်သုံးမယ့်နေရာ၊ ကြိုက်တဲ့အနံ့၊ ရှောင်ချင်တဲ့အနံ့နဲ့ budget ကို ပြောပြပါ။',
-          'Tell us where you will wear it, what you like, what you avoid, and your budget.',
+        style: TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.5,
+          color: ink,
         ),
-        textAlign: TextAlign.center,
-        style: TextStyle(height: 1.7, color: forest),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        'Tell us where you will wear it, what you like, what you avoid, and your budget.',
+        style: const TextStyle(height: 1.5, fontSize: 16, color: muted),
       ),
       const SizedBox(height: 28),
-      primary(
-        t('မေးခွန်း စဖြေမယ်', 'Start the quiz'),
-        () => navKey.currentState!.push(
-          MaterialPageRoute(
-            builder: (_) => Quiz(
-              items: items,
-              onOpen: open,
-              english: english,
-              categories: categories,
-              questions: english ? questionsEn : questionsMm,
-            ),
-          ),
-        ),
-      ),
+      primary('Start the quiz', openQuiz),
     ],
   );
   Widget wishlist() {
@@ -1052,25 +1995,24 @@ class _ScentlyState extends State<Scently> {
         header(),
         const SizedBox(height: 32),
         Text(
-          t('သိမ်းထားသော အနံ့များ', 'Saved scents'),
-          style: TextStyle(fontFamily: 'serif', fontSize: 29),
+          'Saved scents',
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
+            color: ink,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
-          t(
-            'စမ်းကြည့်ပြီး ကိုယ်ပိုင်မှတ်စု ရေးထားနိုင်ပါတယ်။',
-            'Keep private notes after trying a scent.',
-          ),
-          style: TextStyle(color: forest),
+          'Keep private notes after trying a scent.',
+          style: const TextStyle(color: muted, fontSize: 16),
         ),
         const SizedBox(height: 22),
         if (list.isEmpty)
           empty(
-            t('မသိမ်းရသေးပါ', 'Nothing saved yet'),
-            t(
-              'ကြိုက်တဲ့ ရေမွှေးကို နှလုံးသားပုံနှိပ်ပြီး သိမ်းပါ။',
-              'Tap the heart on a perfume to save it.',
-            ),
+            'Nothing saved yet',
+            'Tap the heart on a perfume to save it.',
             () => setState(() => tab = 0),
           ),
         if (list.isNotEmpty)
@@ -1099,9 +2041,7 @@ class _ScentlyState extends State<Scently> {
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Text(
-                                  english
-                                      ? 'Note: ${notes[p.id]}'
-                                      : 'မှတ်စု: ${notes[p.id]}',
+                                  'Note: ${notes[p.id]}',
                                   style: const TextStyle(color: muted),
                                 ),
                               ),
@@ -1123,41 +2063,28 @@ class _ScentlyState extends State<Scently> {
       header(),
       const SizedBox(height: 35),
       Text(
-        t('အနံ့ကို ရှာဖွေပါ။', 'Explore scent.'),
-        style: TextStyle(fontFamily: 'serif', fontSize: 32),
+        'Explore scent.',
+        style: const TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.5,
+          color: ink,
+        ),
       ),
       const SizedBox(height: 20),
-      info(
-        'Scently',
-        t(
-          'ရေမွှေးအသစ် စမ်းချင်သူတွေအတွက် မြန်မာလို လမ်းညွှန်ပေးတဲ့ app ဖြစ်ပါတယ်။',
-          'Scently helps you discover perfumes and sample offers.',
-        ),
-      ),
+      info('Scently', 'Scently helps you discover perfumes and sample offers.'),
       info(
         'Privacy',
-        t(
-          'Wishlist နဲ့ private tasting notes ကို ဒီဖုန်းထဲမှာပဲ သိမ်းထားပါတယ်။',
-          'Your wishlist and private tasting notes stay on this device.',
-        ),
+        'Your wishlist and private tasting notes stay on this device.',
       ),
       info(
-        t('ဝယ်ယူမှု', 'Purchases'),
-        t(
-          'ဆိုင်ဆက်သွယ်မှု၊ ငွေပေးချေမှုနဲ့ ပို့ဆောင်မှုကို partner shop က စီမံပါတယ်။',
-          'Partner shops handle inquiries, payment and delivery.',
-        ),
+        'Purchases',
+        'Partner shops handle inquiries, payment and delivery.',
       ),
-      info(
-        'Demo status',
-        t(
-          'လက်ရှိ catalog မှာ အတည်ပြုထားတဲ့ sample offer မရှိသေးပါ။',
-          'The current catalog has no verified sample offers.',
-        ),
-      ),
+      info('Demo status', 'The current catalog has no verified sample offers.'),
       const SizedBox(height: 12),
       primary(
-        t('Admin demo ဖွင့်မယ်', 'Open admin demo'),
+        'Open admin demo',
         () => navKey.currentState!.push(
           MaterialPageRoute(
             builder: (_) => AdminPage(
@@ -1167,7 +2094,7 @@ class _ScentlyState extends State<Scently> {
               questionsEn: questionsEn,
               onCategories: (value) => setState(() {
                 categories = value;
-                if (!categories.contains(family)) family = 'အားလုံး';
+                if (!categories.contains(family)) family = 'All';
               }),
               onQuestions: (mm, en) => setState(() {
                 questionsMm = mm;
@@ -1185,62 +2112,555 @@ class _ScentlyState extends State<Scently> {
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: softBorder),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(fontWeight: FontWeight.bold, color: forest),
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+            color: ink,
+          ),
         ),
-        const SizedBox(height: 7),
-        Text(body, style: const TextStyle(height: 1.6)),
+        const SizedBox(height: 6),
+        Text(
+          body,
+          style: const TextStyle(height: 1.5, color: muted, fontSize: 15),
+        ),
       ],
     ),
   );
 }
 
+/// Round ‹ › pager button used beside rail titles, as on Airbnb.
+Widget circleNavButton(IconData icon, VoidCallback? onTap, bool enabled) =>
+    Material(
+      color: Colors.white,
+      elevation: enabled ? 2 : 0,
+      shadowColor: const Color(0x14000000),
+      shape: const CircleBorder(side: BorderSide(color: searchBorder)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Icon(
+            icon,
+            size: 18,
+            color: enabled ? ink : const Color(0xffb0b0b0),
+          ),
+        ),
+      ),
+    );
+
+/// One horizontal Airbnb-style rail: "Title →" heading, ‹ › buttons on
+/// desktop (a single → button on phone) and square listing cards.
+class _ScentRail extends StatefulWidget {
+  final String title;
+  final List<Perfume> perfumes;
+  final bool desktop;
+  final double cardWidth, pad, gap;
+  final Widget Function(Perfume) cardBuilder;
+  const _ScentRail({
+    required this.title,
+    required this.perfumes,
+    required this.desktop,
+    required this.cardWidth,
+    required this.pad,
+    required this.gap,
+    required this.cardBuilder,
+  });
+  @override
+  State<_ScentRail> createState() => _ScentRailState();
+}
+
+class _ScentRailState extends State<_ScentRail> {
+  final controller = ScrollController();
+  bool _canBack = false, _canFwd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_update);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  }
+
+  void _update() {
+    if (!mounted || !controller.hasClients) return;
+    final pos = controller.position;
+    final back = pos.pixels > 4;
+    final fwd = pos.pixels < pos.maxScrollExtent - 4;
+    if (back != _canBack || fwd != _canFwd) {
+      setState(() {
+        _canBack = back;
+        _canFwd = fwd;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_update);
+    controller.dispose();
+    super.dispose();
+  }
+
+  void _scroll(double direction) {
+    if (!controller.hasClients) return;
+    final pos = controller.position;
+    controller.animateTo(
+      (pos.pixels + direction * pos.viewportDimension * 0.85).clamp(
+        0.0,
+        pos.maxScrollExtent,
+      ),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+    return Padding(
+      padding: EdgeInsets.only(bottom: widget.desktop ? 34 : 28),
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.pad),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _canFwd ? () => _scroll(1) : null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.4,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 20,
+                          color: ink,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (widget.desktop) ...[
+                  circleNavButton(
+                    Icons.chevron_left_rounded,
+                    _canBack ? () => _scroll(-1) : null,
+                    _canBack,
+                  ),
+                  const SizedBox(width: 8),
+                  circleNavButton(
+                    Icons.chevron_right_rounded,
+                    _canFwd ? () => _scroll(1) : null,
+                    _canFwd,
+                  ),
+                ] else if (_canFwd)
+                  circleNavButton(
+                    Icons.arrow_forward_rounded,
+                    () => _scroll(1),
+                    true,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: widget.cardWidth + 96,
+            child: ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: widget.pad),
+              itemCount: widget.perfumes.length,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: (_, i) => SizedBox(
+                width: widget.cardWidth,
+                child: widget.cardBuilder(widget.perfumes[i]),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String fmtPrice(int price) {
+  final digits = '$price';
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
 InputDecoration field(String hint, IconData? icon) => InputDecoration(
   hintText: hint,
+  hintStyle: const TextStyle(color: muted),
   prefixIcon: icon == null ? null : Icon(icon),
   filled: true,
   fillColor: Colors.white,
-  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
   border: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(14),
-    borderSide: BorderSide.none,
+    borderRadius: BorderRadius.circular(8),
+    borderSide: const BorderSide(color: searchBorder),
+  ),
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(8),
+    borderSide: const BorderSide(color: searchBorder),
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(8),
+    borderSide: const BorderSide(color: ink, width: 1.5),
   ),
 );
 Widget primary(String text, VoidCallback action) => SizedBox(
   width: double.infinity,
-  height: 54,
+  height: 48,
   child: FilledButton(
     onPressed: action,
     style: FilledButton.styleFrom(
-      backgroundColor: forest,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: coral,
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
     ),
     child: Text(text),
   ),
 );
 Widget empty(String title, String body, VoidCallback action) => Container(
-  padding: const EdgeInsets.all(25),
+  padding: const EdgeInsets.all(28),
   decoration: BoxDecoration(
     color: Colors.white,
-    borderRadius: BorderRadius.circular(17),
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(color: softBorder),
   ),
   child: Column(
     children: [
-      const Icon(Icons.spa_outlined, color: forest, size: 40),
-      const SizedBox(height: 10),
-      Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      const Icon(Icons.search_rounded, color: muted, size: 36),
+      const SizedBox(height: 12),
+      Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 18,
+          color: ink,
+        ),
+      ),
       const SizedBox(height: 6),
-      Text(body, textAlign: TextAlign.center),
-      TextButton(onPressed: action, child: Text(loc('ပြန်စတင်မယ်', 'Reset'))),
+      Text(
+        body,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: muted, height: 1.5),
+      ),
+      TextButton(
+        onPressed: action,
+        style: TextButton.styleFrom(
+          foregroundColor: ink,
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.underline,
+          ),
+        ),
+        child: Text('Reset'),
+      ),
     ],
   ),
 );
+
+/// Airbnb-style listing card: swipeable photo carousel with dots and
+/// hover arrows on desktop, family pill, dark heart, 3-line text.
+class _PerfumeCard extends StatefulWidget {
+  final Perfume p;
+  final bool saved;
+  final int? cheapestPrice;
+  final String occasionText;
+  final VoidCallback onTap;
+  final VoidCallback onSave;
+  final Widget Function(Perfume) artwork;
+  const _PerfumeCard({
+    required this.p,
+    required this.saved,
+    required this.cheapestPrice,
+    required this.occasionText,
+    required this.onTap,
+    required this.onSave,
+    required this.artwork,
+  });
+  @override
+  State<_PerfumeCard> createState() => _PerfumeCardState();
+}
+
+class _PerfumeCardState extends State<_PerfumeCard> {
+  final _pc = PageController();
+  int _idx = 0;
+  bool _hover = false;
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  void _go(int dir) {
+    final next = (_idx + dir).clamp(0, widget.p.images.length - 1);
+    _pc.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.p;
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hover) setState(() => _hover = true);
+      },
+      onExit: (_) {
+        if (_hover) setState(() => _hover = false);
+      },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: widget.onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (p.images.isEmpty)
+                      widget.artwork(p)
+                    else
+                      PageView.builder(
+                        controller: _pc,
+                        onPageChanged: (i) => setState(() => _idx = i),
+                        itemCount: p.images.length,
+                        itemBuilder: (_, i) => p.images[i].startsWith('http')
+                            ? Image.network(
+                                p.images[i],
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => widget.artwork(p),
+                              )
+                            : Image.asset(
+                                p.images[i],
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => widget.artwork(p),
+                              ),
+                      ),
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x2e000000),
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          p.family,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Tooltip(
+                        message: widget.saved
+                            ? 'Remove from saved'
+                            : 'Save scent',
+                        child: GestureDetector(
+                          onTap: widget.onSave,
+                          child: SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.favorite_rounded,
+                                  size: 28,
+                                  color: Colors.white,
+                                ),
+                                Icon(
+                                  Icons.favorite_rounded,
+                                  size: 23,
+                                  color: widget.saved ? coral : ink,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (p.images.length > 1)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 10,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(
+                            p.images.length,
+                            (i) => Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              width: i == _idx ? 14 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i == _idx
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: .65),
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x40000000),
+                                    blurRadius: 3,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_hover && p.images.length > 1) ...[
+                      Positioned(
+                        left: 8,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: circleNavButton(
+                            Icons.chevron_left_rounded,
+                            _idx > 0 ? () => _go(-1) : null,
+                            _idx > 0,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 8,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: circleNavButton(
+                            Icons.chevron_right_rounded,
+                            _idx < p.images.length - 1 ? () => _go(1) : null,
+                            _idx < p.images.length - 1,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 78,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    p.brand,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.3,
+                      color: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  RichText(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    text: TextSpan(
+                      children: [
+                        TextSpan(
+                          text: widget.cheapestPrice != null
+                              ? 'From ${fmtPrice(widget.cheapestPrice!)} MMK'
+                              : widget.occasionText,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                            color: ink,
+                          ),
+                        ),
+                        TextSpan(
+                          text: widget.cheapestPrice != null
+                              ? ' · sample available'
+                              : ' · No sample yet',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.3,
+                            color: muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class Bottle extends StatelessWidget {
   final Color color;
@@ -1334,6 +2754,11 @@ class Detail extends StatefulWidget {
   final String initialNote;
   final VoidCallback onSave;
   final ValueChanged<String> onNote;
+  final ValueChanged<int>? onGoTab;
+  final VoidCallback? onOpenFilters;
+  final List<Perfume> allPerfumes;
+  final ValueChanged<Perfume>? onOpenPerfume;
+  final ValueChanged<String>? onSearchFamily;
   const Detail({
     super.key,
     required this.p,
@@ -1342,6 +2767,11 @@ class Detail extends StatefulWidget {
     required this.initialNote,
     required this.onSave,
     required this.onNote,
+    required this.allPerfumes,
+    this.onGoTab,
+    this.onOpenFilters,
+    this.onOpenPerfume,
+    this.onSearchFamily,
   });
   @override
   State<Detail> createState() => _DetailState();
@@ -1350,10 +2780,20 @@ class Detail extends StatefulWidget {
 class _DetailState extends State<Detail> {
   late bool saved = widget.isSaved;
   late final controller = TextEditingController(text: widget.initialNote);
+  final _pageController = PageController();
+  final _detailScroll = ScrollController();
+  int _page = 0;
   @override
   void dispose() {
+    _pageController.dispose();
+    _detailScroll.dispose();
     controller.dispose();
     super.dispose();
+  }
+
+  void toggleSave() {
+    widget.onSave();
+    setState(() => saved = !saved);
   }
 
   Future<void> contact(Offer o) async {
@@ -1364,206 +2804,1436 @@ class _DetailState extends State<Detail> {
     }
     await Clipboard.setData(ClipboardData(text: o.contact));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            loc(
-              'ဆိုင်ဆက်သွယ်ရန် အချက်အလက်ကို copy လုပ်ပြီးပါပြီ။',
-              'Shop contact copied.',
-            ),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Shop contact copied.')));
     }
+  }
+
+  void shareScent() {
+    final p = widget.p;
+    Clipboard.setData(ClipboardData(text: '${p.brand} ${p.name} · Scently'));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+  }
+
+  void openViewer(int index) {
+    final p = widget.p;
+    if (p.images.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _PhotoViewer(images: p.images, initialIndex: index),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.p;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: paper,
-        title: Text(loc('ရေမွှေးအကြောင်း', 'Perfume details')),
-        actions: [
-          IconButton(
-            onPressed: () {
-              widget.onSave();
-              setState(() => saved = !saved);
-            },
-            icon: Icon(
-              saved ? Icons.favorite : Icons.favorite_border,
-              color: forest,
+    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final avail = p.visible.where((o) => o.available).toList()
+      ..sort((a, b) => a.price.compareTo(b.price));
+    final cheapestOffer = avail.isEmpty ? null : avail.first;
+
+    Widget photoImage(String src, {Alignment alignment = Alignment.center}) =>
+        src.startsWith('http')
+        ? Image.network(
+            src,
+            fit: BoxFit.cover,
+            alignment: alignment,
+            errorBuilder: (_, _, _) => Container(
+              color: sage,
+              child: Center(child: Bottle(p.color, 200)),
+            ),
+          )
+        : Image.asset(
+            src,
+            fit: BoxFit.cover,
+            alignment: alignment,
+            errorBuilder: (_, _, _) => Container(
+              color: sage,
+              child: Center(child: Bottle(p.color, 200)),
+            ),
+          );
+
+    Widget heading(String s) => Text(
+      s,
+      style: const TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.3,
+        color: ink,
+      ),
+    );
+    Widget divider() => const Padding(
+      padding: EdgeInsets.symmetric(vertical: 20),
+      child: Divider(height: 1, thickness: 1, color: softBorder),
+    );
+    Widget summaryRow(IconData icon, String title, String sub) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 26, color: ink),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                    color: ink,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.3,
+                    color: muted,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(22),
+    );
+
+    // ---- Airbnb mobile-app style photo carousel (full bleed) ----
+    Widget overlayCircle(VoidCallback onTap, Widget child, String tip) =>
+        Tooltip(
+          message: tip,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .95),
+                shape: BoxShape.circle,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: child,
+            ),
+          ),
+        );
+    Widget mobileCarousel() => AspectRatio(
+      aspectRatio: 1,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
           if (p.images.isEmpty)
-            Center(child: Bottle(p.color, 230))
-          else
-            Column(
-              children: [
-                SizedBox(
-                  height: 300,
-                  child: PageView.builder(
-                    itemCount: p.images.length,
-                    itemBuilder: (context, index) => ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: p.images[index].startsWith('http')
-                          ? Image.network(
-                              p.images[index],
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stack) =>
-                                  Bottle(p.color, 230),
-                            )
-                          : Image.asset(
-                              p.images[index],
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stack) =>
-                                  Bottle(p.color, 230),
-                            ),
-                    ),
-                  ),
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [p.color, Color.lerp(p.color, Colors.white, .62)!],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  loc(
-                    'ဓာတ်ပုံ ${p.images.length} ပုံ · ဘယ်/ညာ ပွတ်ကြည့်ပါ · Demo ပုံများ',
-                    '${p.images.length} photos · Swipe left or right · Demo imagery',
+              ),
+              child: Center(child: Bottle(p.color, 300)),
+            )
+          else
+            GestureDetector(
+              onTap: () => openViewer(_page),
+              child: PageView.builder(
+                controller: _pageController,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemCount: p.images.length,
+                itemBuilder: (_, index) => photoImage(p.images[index]),
+              ),
+            ),
+          Positioned(
+            top: 14,
+            left: 14,
+            child: overlayCircle(
+              () => Navigator.pop(context),
+              const Icon(Icons.arrow_back_rounded, size: 18, color: ink),
+              'Back',
+            ),
+          ),
+          Positioned(
+            top: 14,
+            right: 14,
+            child: Row(
+              children: [
+                overlayCircle(
+                  shareScent,
+                  const Icon(Icons.share_outlined, size: 18, color: ink),
+                  'Share',
+                ),
+                const SizedBox(width: 10),
+                overlayCircle(
+                  toggleSave,
+                  Icon(
+                    saved ? Icons.favorite : Icons.favorite_border,
+                    size: 19,
+                    color: saved ? coral : ink,
                   ),
-                  style: const TextStyle(fontSize: 11, color: forest),
+                  saved ? 'Remove from saved' : 'Save scent',
                 ),
               ],
             ),
-          const SizedBox(height: 24),
-          Text(
-            p.brand,
-            style: const TextStyle(
-              fontSize: 11,
-              letterSpacing: 2,
-              color: forest,
+          ),
+          if (p.images.length > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  p.images.length,
+                  (i) => Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    width: i == _page ? 18 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i == _page
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: .65),
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x40000000),
+                          blurRadius: 3,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
+          if (p.images.length > 1)
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: .55),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${_page + 1} / ${p.images.length}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    // ---- Airbnb web style photo grid (desktop) ----
+    Widget photoGrid() {
+      if (p.images.isEmpty) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: 520,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [p.color, Color.lerp(p.color, Colors.white, .62)!],
+              ),
+            ),
+            child: Center(child: Bottle(p.color, 320)),
           ),
-          Text(
-            p.name,
-            style: const TextStyle(fontFamily: 'serif', fontSize: 32),
+        );
+      }
+      // Slight top bias so the bottle cap survives the wide crop.
+      Widget tile(int i) => InkWell(
+        onTap: () => openViewer(i),
+        child: photoImage(p.images[i], alignment: const Alignment(0, -0.2)),
+      );
+      if (p.images.length == 1) {
+        // Fill the full content width like Airbnb's grid (Expanded gives
+        // the tile a tight width; a bare Image would shrink to a square).
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 520,
+            child: Row(children: [Expanded(child: tile(0))]),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+        );
+      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          height: 520,
+          child: Row(
             children: [
-              Chip(label: Text(p.family)),
-              Chip(label: Text(occasionLabel(p.occasion, widget.english))),
+              Expanded(flex: 2, child: tile(0)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 1,
+                child: p.images.length == 2
+                    ? tile(1)
+                    : Column(
+                        children: [
+                          Expanded(child: tile(1)),
+                          const SizedBox(height: 8),
+                          Expanded(child: tile(2)),
+                        ],
+                      ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            widget.english ? p.descriptionEn : p.description,
-            style: const TextStyle(height: 1.8),
-          ),
-          const SizedBox(height: 23),
-          const Text(
-            'SCENT NOTES',
-            style: TextStyle(fontSize: 11, color: forest, letterSpacing: 2),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: p.notes
-                .map((n) => Chip(label: Text(n), backgroundColor: Colors.white))
-                .toList(),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            loc('Sample ရနိုင်သောဆိုင်များ', 'Shops with samples'),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
-          ),
-          const SizedBox(height: 10),
-          if (p.visible.isEmpty)
-            Text(
-              loc(
-                'အတည်ပြုထားသော sample offer မရှိသေးပါ။',
-                'No verified sample offers yet.',
+        ),
+      );
+    }
+
+    Widget subSeg(String text, VoidCallback? onTap) => InkWell(
+      onTap: onTap,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: ink,
+          decoration: onTap != null ? TextDecoration.underline : null,
+        ),
+      ),
+    );
+    Widget subRow() => Wrap(
+      spacing: 0,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Icon(Icons.spa_rounded, size: 14, color: coral),
+        const SizedBox(width: 4),
+        subSeg(p.family, () => widget.onSearchFamily?.call(p.family)),
+        const Text(' · ', style: TextStyle(color: muted)),
+        subSeg(
+          occasionLabel(p.occasion, widget.english),
+          () => widget.onOpenFilters?.call(),
+        ),
+        const Text(' · ', style: TextStyle(color: muted)),
+        subSeg(
+          cheapestOffer != null ? 'Sample available' : 'No sample yet',
+          () => widget.onOpenFilters?.call(),
+        ),
+      ],
+    );
+    Widget hostRow() => Row(
+      children: [
+        CircleAvatar(
+          radius: 26,
+          backgroundColor: sage,
+          child: Icon(Icons.spa_rounded, size: 26, color: coral),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${p.family} scent by ${p.brand}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
               ),
-              style: TextStyle(color: forest),
-            ),
-          ...p.visible.map(
-            (o) => Container(
-              margin: const EdgeInsets.only(bottom: 9),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(15),
+              Text(
+                '${occasionLabel(p.occasion, widget.english)} · ${p.notes.length} notes',
+                style: const TextStyle(fontSize: 14, color: muted),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    o.shop,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+            ],
+          ),
+        ),
+      ],
+    );
+    Widget highlights() => Column(
+      children: [
+        summaryRow(Icons.spa_outlined, p.family, 'Scent family'),
+        summaryRow(
+          Icons.schedule_rounded,
+          occasionLabel(p.occasion, widget.english),
+          'Best for',
+        ),
+        summaryRow(
+          Icons.liquor_outlined,
+          p.notes.isEmpty ? '—' : p.notes.join(' · '),
+          'Scent notes',
+        ),
+        summaryRow(
+          Icons.storefront_outlined,
+          cheapestOffer != null ? 'Sample available' : 'No sample offer yet',
+          cheapestOffer != null
+              ? 'From ${fmtPrice(cheapestOffer.price)} MMK · ${cheapestOffer.shop}'
+              : 'Verified shops will appear here',
+        ),
+      ],
+    );
+    Widget notesGrid() => LayoutBuilder(
+      builder: (context, c) {
+        final twoCol = c.maxWidth >= 520;
+        final tileW = twoCol ? (c.maxWidth - 32) / 2 : c.maxWidth;
+        return Wrap(
+          spacing: 32,
+          children: p.notes
+              .map(
+                (n) => SizedBox(
+                  width: tileW,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_florist_outlined,
+                          size: 22,
+                          color: ink,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            n,
+                            style: const TextStyle(fontSize: 16, color: ink),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  Text(
-                    '${o.size} · ${o.price} MMK · ${o.available ? loc('ရနိုင်သည်', 'Available') : loc('မရနိုင်ပါ', 'Unavailable')}',
-                  ),
-                  Text(
-                    widget.english
-                        ? 'Last confirmed: ${o.confirmed}'
-                        : 'နောက်ဆုံးအတည်ပြု: ${o.confirmed}',
-                    style: const TextStyle(fontSize: 11, color: forest),
-                  ),
-                  if (o.available)
-                    TextButton.icon(
-                      onPressed: () => contact(o),
-                      icon: const Icon(Icons.open_in_new),
-                      label: Text(
-                        widget.english
-                            ? 'Contact via ${o.channel}'
-                            : '${o.channel} ဖြင့် ဆက်သွယ်',
+                ),
+              )
+              .toList(),
+        );
+      },
+    );
+
+    // ---- Other perfumes (same family first), choose in place ----
+    final others = [
+      ...widget.allPerfumes.where((x) => x.id != p.id && x.family == p.family),
+      ...widget.allPerfumes.where((x) => x.id != p.id && x.family != p.family),
+    ];
+    Widget otherCard(Perfume o) {
+      final oAvail = o.visible.where((x) => x.available).toList();
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => widget.onOpenPerfume?.call(o),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: softBorder),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 92,
+                  height: 92,
+                  child: o.images.isEmpty
+                      ? Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                o.color,
+                                Color.lerp(o.color, Colors.white, .62)!,
+                              ],
+                            ),
+                          ),
+                          child: Center(child: Bottle(o.color, 76)),
+                        )
+                      : o.images.first.startsWith('http')
+                      ? Image.network(
+                          o.images.first,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Center(child: Bottle(o.color, 76)),
+                        )
+                      : Image.asset(
+                          o.images.first,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Center(child: Bottle(o.color, 76)),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                        color: ink,
                       ),
                     ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      o.brand,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.15,
+                        color: muted,
+                      ),
+                    ),
+                    Text(
+                      '${o.family} · ${occasionLabel(o.occasion, widget.english)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.15,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      oAvail.isNotEmpty ? 'Sample available' : 'No sample yet',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const Icon(Icons.chevron_right_rounded, color: muted),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget moreScentsSection() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        heading('More scents nearby'),
+        const SizedBox(height: 6),
+        const Text(
+          'Choose another scent here — no need to go back.',
+          style: TextStyle(fontSize: 14, color: muted),
+        ),
+        const SizedBox(height: 14),
+        if (desktop)
+          LayoutBuilder(
+            builder: (context, c) {
+              final tileW = (c.maxWidth - 12) / 2;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: others
+                    .take(6)
+                    .map((o) => SizedBox(width: tileW, child: otherCard(o)))
+                    .toList(),
+              );
+            },
+          )
+        else
+          SizedBox(
+            height: 118,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: others.take(6).length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) =>
+                  SizedBox(width: 300, child: otherCard(others[i])),
             ),
           ),
-          const SizedBox(height: 26),
-          Text(
-            loc('ကိုယ်ပိုင် tasting note', 'Private tasting note'),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          const SizedBox(height: 9),
-          TextField(
-            controller: controller,
-            maxLines: 4,
-            decoration: field(
-              loc(
-                'စမ်းကြည့်ပြီး ခံစားချက် ရေးထားပါ…',
-                'Write how it smelled on you…',
-              ),
-              null,
+      ],
+    );
+
+    Widget sections() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        hostRow(),
+        divider(),
+        highlights(),
+        divider(),
+        heading('About this scent'),
+        const SizedBox(height: 10),
+        Text(
+          p.descriptionEn,
+          style: const TextStyle(height: 1.6, fontSize: 16, color: ink),
+        ),
+        divider(),
+        heading('What this scent offers'),
+        const SizedBox(height: 6),
+        notesGrid(),
+        divider(),
+        heading('Shops with samples'),
+        const SizedBox(height: 12),
+        if (p.visible.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: softBorder),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.storefront_outlined, size: 28, color: muted),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'No verified sample offers yet',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Verified shops will appear here soon.',
+                        style: TextStyle(fontSize: 14, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          primary(loc('မှတ်စု သိမ်းမယ်', 'Save note'), () {
-            widget.onNote(controller.text);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(loc('မှတ်စု သိမ်းပြီးပါပြီ။', 'Note saved.')),
-              ),
-            );
-          }),
-          TextButton(
+        ...p.visible.map(
+          (o) => Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: softBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  o.shop,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${o.size} · ${o.price} MMK · ${o.available ? 'Available' : 'Unavailable'}',
+                  style: const TextStyle(color: muted, fontSize: 14),
+                ),
+                Text(
+                  'Last confirmed: ${o.confirmed}',
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+                if (o.available)
+                  TextButton.icon(
+                    onPressed: () => contact(o),
+                    style: TextButton.styleFrom(
+                      foregroundColor: ink,
+                      textStyle: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    label: Text('Contact via ${o.channel}'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        divider(),
+        heading('Private tasting note'),
+        const SizedBox(height: 10),
+        TextField(
+          controller: controller,
+          maxLines: 4,
+          decoration: field('Write how it smelled on you…', null),
+        ),
+        const SizedBox(height: 10),
+        primary('Save note', () {
+          widget.onNote(controller.text);
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Note saved.')));
+        }),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
             onPressed: () {
               controller.clear();
               widget.onNote('');
             },
-            child: Text(loc('မှတ်စု ဖျက်မယ်', 'Delete note')),
+            style: TextButton.styleFrom(
+              foregroundColor: ink,
+              padding: EdgeInsets.zero,
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+            child: const Text('Delete note'),
+          ),
+        ),
+      ],
+    );
+
+    // ---- Desktop reserve-style card (sticky right column) ----
+    Widget reserveField(String label, String value, VoidCallback onTap) =>
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                    letterSpacing: 0.5,
+                    color: ink,
+                  ),
+                ),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.15,
+                    color: ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+    Widget reserveCard() => Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: softBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  cheapestOffer != null
+                      ? 'From ${fmtPrice(cheapestOffer.price)} MMK'
+                      : 'No sample yet',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  cheapestOffer != null ? 'sample' : 'verified soon',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, color: muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: searchBorder),
+            ),
+            child: Column(
+              children: [
+                reserveField(
+                  'OCCASION',
+                  occasionLabel(p.occasion, widget.english),
+                  () => widget.onOpenFilters?.call(),
+                ),
+                const Divider(height: 1, thickness: 1, color: searchBorder),
+                Row(
+                  children: [
+                    Expanded(
+                      child: reserveField(
+                        'FAMILY',
+                        p.family,
+                        () => widget.onSearchFamily?.call(p.family),
+                      ),
+                    ),
+                    Container(width: 1, height: 56, color: searchBorder),
+                    Expanded(
+                      child: reserveField(
+                        'NOTES',
+                        p.notes.join(' · '),
+                        () => widget.onOpenFilters?.call(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              onPressed: cheapestOffer != null
+                  ? () => contact(cheapestOffer)
+                  : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: coral,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: hoverGrey,
+                disabledForegroundColor: muted,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: Text(
+                cheapestOffer != null ? 'Contact shop' : 'No sample offers yet',
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Center(
+            child: Text(
+              cheapestOffer != null
+                  ? 'You will contact ${cheapestOffer.shop}'
+                  : 'Verified shops will appear here',
+              style: const TextStyle(fontSize: 13, height: 1.15, color: muted),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Text('Family', style: TextStyle(color: muted)),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  p.family,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('Best for', style: TextStyle(color: muted)),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  occasionLabel(p.occasion, widget.english),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Notes', style: TextStyle(color: muted)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  p.notes.join(', '),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    // ---- Desktop Airbnb header (logo | search/filter pill | account) ----
+    Widget detailSegment(String text, VoidCallback onTap) => Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: ink,
+            ),
+          ),
+        ),
+      ),
+    );
+    Widget profileMenu() => PopupMenuButton<String>(
+      tooltip: 'Account',
+      color: Colors.white,
+      offset: const Offset(0, 52),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: softBorder),
+      ),
+      onSelected: (v) {
+        if (v == 'saved') widget.onGoTab?.call(2);
+        if (v == 'about') widget.onGoTab?.call(3);
+      },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: searchBorder),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.menu_rounded, size: 16, color: ink),
+            SizedBox(width: 8),
+            CircleAvatar(
+              radius: 15,
+              backgroundColor: Color(0xff6a6a6a),
+              child: Icon(Icons.person_rounded, size: 18, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          enabled: false,
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: Color(0xff6a6a6a),
+                child: Icon(
+                  Icons.person_rounded,
+                  size: 24,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Guest user',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: ink,
+                      ),
+                    ),
+                    Text(
+                      'Local demo account',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
+        const PopupMenuItem(value: 'about', child: Text('About')),
+      ],
+    );
+    Widget detailHeader() => Container(
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: softBorder)),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.arrow_back_rounded, color: ink),
+          ),
+          InkWell(
+            onTap: () => widget.onGoTab?.call(0),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.spa_rounded, color: coral, size: 32),
+                SizedBox(width: 6),
+                Text(
+                  'scently',
+                  style: TextStyle(
+                    color: coral,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: searchBorder),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 2,
+                        offset: Offset(0, 1),
+                      ),
+                      BoxShadow(
+                        color: Color(0x0d000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      detailSegment(p.name, () => widget.onGoTab?.call(0)),
+                      Container(width: 1, height: 24, color: softBorder),
+                      detailSegment(
+                        occasionLabel(p.occasion, widget.english),
+                        () => widget.onOpenFilters?.call(),
+                      ),
+                      Container(width: 1, height: 24, color: softBorder),
+                      detailSegment(
+                        cheapestOffer != null
+                            ? 'Sample available'
+                            : 'No sample yet',
+                        () => widget.onOpenFilters?.call(),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => widget.onGoTab?.call(0),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: const BoxDecoration(
+                              color: coral,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.search_rounded,
+                              color: Colors.white,
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: toggleSave,
+            icon: Icon(
+              saved ? Icons.favorite : Icons.favorite_border,
+              color: saved ? coral : ink,
+            ),
+          ),
+          profileMenu(),
+        ],
+      ),
+    );
+
+    Widget shareSaveButtons() => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton.icon(
+          onPressed: shareScent,
+          style: TextButton.styleFrom(
+            foregroundColor: ink,
+            textStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+          icon: const Icon(Icons.share_outlined, size: 18),
+          label: const Text('Share'),
+        ),
+        TextButton.icon(
+          onPressed: toggleSave,
+          style: TextButton.styleFrom(
+            foregroundColor: ink,
+            textStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+          icon: Icon(
+            saved ? Icons.favorite : Icons.favorite_border,
+            size: 18,
+            color: saved ? coral : ink,
+          ),
+          label: Text(saved ? 'Saved' : 'Save'),
+        ),
+      ],
+    );
+
+    if (desktop) {
+      return Scaffold(
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(76),
+          child: detailHeader(),
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.name,
+                              style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.5,
+                                height: 1.2,
+                                color: ink,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            subRow(),
+                          ],
+                        ),
+                      ),
+                      shareSaveButtons(),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Stack(
+                    children: [
+                      photoGrid(),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: FilledButton.icon(
+                          onPressed: () => openViewer(0),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: ink,
+                            elevation: 2,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          icon: const Icon(Icons.grid_view_rounded, size: 16),
+                          label: const Text('Show all photos'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: ListView(
+                          controller: _detailScroll,
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 36),
+                          children: [
+                            sections(),
+                            divider(),
+                            moreScentsSection(),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                        width: 372,
+                        child: ListView(
+                          padding: const EdgeInsets.only(right: 24),
+                          children: [reserveCard()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Mobile: Airbnb app style — full-bleed carousel, sticky bottom bar.
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              controller: _detailScroll,
+              padding: EdgeInsets.zero,
+              children: [
+                mobileCarousel(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.name,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.5,
+                          height: 1.2,
+                          color: ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      subRow(),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [sections(), divider(), moreScentsSection()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: softBorder)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            cheapestOffer != null
+                                ? 'From ${fmtPrice(cheapestOffer.price)} MMK'
+                                : 'No sample yet',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                              color: ink,
+                            ),
+                          ),
+                          Text(
+                            cheapestOffer != null
+                                ? 'sample · ${cheapestOffer.shop}'
+                                : 'verified shops soon',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.15,
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: toggleSave,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: coral,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: Text(saved ? 'Saved' : 'Save scent'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Full-screen photo viewer (desktop "Show all photos" / mobile tap).
+class _PhotoViewer extends StatefulWidget {
+  final List<String> images;
+  final int initialIndex;
+  const _PhotoViewer({required this.images, required this.initialIndex});
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final _pc = PageController(initialPage: widget.initialIndex);
+  late int _idx = widget.initialIndex;
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      title: Text(
+        '${_idx + 1} / ${widget.images.length}',
+        style: const TextStyle(fontSize: 15, color: Colors.white),
+      ),
+    ),
+    body: PageView.builder(
+      controller: _pc,
+      onPageChanged: (i) => setState(() => _idx = i),
+      itemCount: widget.images.length,
+      itemBuilder: (_, index) {
+        final src = widget.images[index];
+        return src.startsWith('http')
+            ? Image.network(
+                src,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Center(
+                  child: Icon(
+                    Icons.image_not_supported_outlined,
+                    color: Colors.white54,
+                    size: 48,
+                  ),
+                ),
+              )
+            : Image.asset(
+                src,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Center(
+                  child: Icon(
+                    Icons.image_not_supported_outlined,
+                    color: Colors.white54,
+                    size: 48,
+                  ),
+                ),
+              );
+      },
+    ),
+  );
 }
 
 class Quiz extends StatefulWidget {
@@ -1592,9 +4262,9 @@ class _QuizState extends State<Quiz> {
   Widget build(BuildContext context) {
     final titles = widget.questions;
     final options = [
-      ['နေ့စဉ်', 'ရုံး/ကျောင်း', 'ညနေ/ပွဲ'],
+      ['Everyday', 'Work / school', 'Evening / event'],
       widget.categories,
-      [widget.english ? 'None' : 'မရှိပါ', ...widget.categories],
+      ['None', ...widget.categories],
       ['10,000 MMK', '20,000 MMK', '50,000 MMK'],
     ];
     final selected = [
@@ -1604,22 +4274,33 @@ class _QuizState extends State<Quiz> {
       budget == null ? null : '${budget! ~/ 1000},000 MMK',
     ][step];
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Find my scent'),
-        backgroundColor: paper,
-      ),
+      appBar: AppBar(title: const Text('Find my scent')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${step + 1} / 4', style: const TextStyle(color: forest)),
+            Text(
+              '${step + 1} / 4',
+              style: const TextStyle(color: muted, fontSize: 14),
+            ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: (step + 1) / 4, color: forest),
-            const SizedBox(height: 35),
+            LinearProgressIndicator(
+              value: (step + 1) / 4,
+              color: ink,
+              backgroundColor: softBorder,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            const SizedBox(height: 32),
             Text(
               titles[step],
-              style: const TextStyle(fontFamily: 'serif', fontSize: 29),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+                color: ink,
+              ),
             ),
             const SizedBox(height: 22),
             ...options[step].map(
@@ -1640,51 +4321,63 @@ class _QuizState extends State<Quiz> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(17),
                     decoration: BoxDecoration(
-                      color: selected == v ? sage : Colors.white,
+                      color: Colors.white,
                       border: Border.all(
-                        color: selected == v ? forest : Colors.white,
+                        color: selected == v ? ink : searchBorder,
+                        width: selected == v ? 2 : 1,
                       ),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(displayOption(v)),
+                    child: Text(
+                      displayOption(v),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: selected == v
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: ink,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
             const Spacer(),
-            primary(
-              step == 3
-                  ? loc('ရလဒ် ကြည့်မယ်', 'See results')
-                  : loc('ဆက်မယ်', 'Continue'),
-              () {
-                if ([occasion, liked, avoided, budget][step] == null) return;
-                if (step < 3) {
-                  setState(() => step++);
-                } else {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => QuizResults(
-                        items: widget.items,
-                        occasion: occasion!,
-                        liked: liked!,
-                        avoided: avoided!,
-                        budget: budget!,
-                        onOpen: widget.onOpen,
-                        english: widget.english,
-                        categories: widget.categories,
-                        questions: widget.questions,
-                      ),
+            primary(step == 3 ? 'See results' : 'Continue', () {
+              if ([occasion, liked, avoided, budget][step] == null) return;
+              if (step < 3) {
+                setState(() => step++);
+              } else {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => QuizResults(
+                      items: widget.items,
+                      occasion: occasion!,
+                      liked: liked!,
+                      avoided: avoided!,
+                      budget: budget!,
+                      onOpen: widget.onOpen,
+                      english: widget.english,
+                      categories: widget.categories,
+                      questions: widget.questions,
                     ),
-                  );
-                }
-              },
-            ),
+                  ),
+                );
+              }
+            }),
             if (step > 0)
               Center(
                 child: TextButton(
                   onPressed: () => setState(() => step--),
-                  child: Text(loc('နောက်ပြန်', 'Back')),
+                  style: TextButton.styleFrom(
+                    foregroundColor: ink,
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                  child: Text('Back'),
                 ),
               ),
           ],
@@ -1735,32 +4428,28 @@ class QuizResults extends StatelessWidget {
                     ),
           );
     return Scaffold(
-      appBar: AppBar(
-        title: Text(loc('သင့်အတွက် ရွေးချယ်မှု', 'Your matches')),
-        backgroundColor: paper,
-      ),
+      appBar: AppBar(title: Text('Your matches')),
       body: ListView(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(24),
         children: [
           const Text(
             'Your scent edit',
-            style: TextStyle(fontFamily: 'serif', fontSize: 32),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.5,
+              color: ink,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            loc(
-              'သင့်အဖြေတွေအပေါ် မူတည်ပြီး ရွေးထားပါတယ်။',
-              'Picked from your answers.',
-            ),
-            style: TextStyle(color: forest),
+            'Picked from your answers.',
+            style: const TextStyle(color: muted, fontSize: 16),
           ),
           const SizedBox(height: 25),
           if (matches.isEmpty)
             Text(
-              loc(
-                'Budget နဲ့ ရှောင်ချင်တဲ့အနံ့အတိုင်း ကိုက်ညီသော sample မရှိသေးပါ။ အဖြေပြန်ပြင်ကြည့်ပါ။',
-                'No available sample matches your budget and avoided scent. Try editing your answers.',
-              ),
+              'No available sample matches your budget and avoided scent. Try editing your answers.',
               style: TextStyle(height: 1.7),
             ),
           ...matches
@@ -1773,11 +4462,33 @@ class QuizResults extends StatelessWidget {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: softBorder),
                     ),
                     child: Row(
                       children: [
-                        Bottle(p.color, 80),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 72,
+                            height: 72,
+                            child: p.images.isEmpty
+                                ? Bottle(p.color, 72)
+                                : p.images.first.startsWith('http')
+                                ? Image.network(
+                                    p.images.first,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        Bottle(p.color, 72),
+                                  )
+                                : Image.asset(
+                                    p.images.first,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        Bottle(p.color, 72),
+                                  ),
+                          ),
+                        ),
                         const SizedBox(width: 13),
                         Expanded(
                           child: Column(
@@ -1786,24 +4497,25 @@ class QuizResults extends StatelessWidget {
                               Text(
                                 p.brand,
                                 style: const TextStyle(
-                                  fontSize: 10,
-                                  color: forest,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                  color: muted,
                                 ),
                               ),
                               Text(
                                 p.name,
                                 style: const TextStyle(
-                                  fontFamily: 'serif',
-                                  fontSize: 18,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink,
                                 ),
                               ),
                               Text(
-                                english
-                                    ? '${p.family == liked ? 'Preferred family · ' : ''}${p.occasion == occasion ? 'Fits your occasion · ' : ''}Sample within budget'
-                                    : '${p.family == liked ? 'ကြိုက်တဲ့အနံ့ · ' : ''}${p.occasion == occasion ? 'သုံးမယ့်နေရာနှင့်ကိုက်ညီ · ' : ''}budget အတွင်း sample ရနိုင်သည်',
+                                '${p.family == liked ? 'Preferred family · ' : ''}${p.occasion == occasion ? 'Fits your occasion · ' : ''}Sample within budget',
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  color: forest,
+                                  fontSize: 13,
+                                  color: muted,
                                 ),
                               ),
                             ],
@@ -1816,7 +4528,7 @@ class QuizResults extends StatelessWidget {
               ),
           const SizedBox(height: 18),
           primary(
-            loc('အဖြေပြန်ပြင်မယ်', 'Edit answers'),
+            'Edit answers',
             () => Navigator.pushReplacement(
               context,
               MaterialPageRoute(
