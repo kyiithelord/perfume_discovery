@@ -5,10 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const defaultCategories = ['Floral', 'Fresh', 'Woody', 'Musk'];
 const defaultQuestionsMm = [
-  'ဘယ်နေရာမှာ သုံးမလဲ?',
-  'ဘယ်အနံ့မျိုး ကြိုက်လဲ?',
-  'ဘယ်အနံ့ကို ရှောင်ချင်လဲ?',
-  'Sample budget ဘယ်လောက်လဲ?',
+  'Where will you wear it?',
+  'Which scent family do you like?',
+  'Which scent family do you avoid?',
+  'What is your sample budget?',
 ];
 const defaultQuestionsEn = [
   'Where will you wear it?',
@@ -40,7 +40,6 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage> {
   late List<String> categories = [...widget.categories];
   late List<String> mm = [...widget.questionsMm], en = [...widget.questionsEn];
-  String t(String my, String english) => widget.english ? english : my;
   Future<String?> ask(String title, String initial) async {
     var value = initial;
     final result = await showDialog<String>(
@@ -51,16 +50,16 @@ class _AdminPageState extends State<AdminPage> {
           initialValue: initial,
           onChanged: (text) => value = text,
           autofocus: true,
-          decoration: InputDecoration(labelText: t('အမည်', 'Name')),
+          decoration: InputDecoration(labelText: 'Name'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(t('မလုပ်တော့', 'Cancel')),
+            child: Text('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, value.trim()),
-            child: Text(t('သိမ်းမယ်', 'Save')),
+            child: Text('Save'),
           ),
         ],
       ),
@@ -85,7 +84,7 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> addCategory() async {
-    final v = await ask(t('Category အသစ်', 'New category'), '');
+    final v = await ask('New category', '');
     if (v == null ||
         v.isEmpty ||
         categories.any((x) => x.toLowerCase() == v.toLowerCase())) {
@@ -97,7 +96,7 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> editCategory(int i) async {
     final oldName = categories[i];
-    final v = await ask(t('Category ပြင်မယ်', 'Edit category'), oldName);
+    final v = await ask('Edit category', oldName);
     if (v == null ||
         v.isEmpty ||
         categories.any(
@@ -115,21 +114,18 @@ class _AdminPageState extends State<AdminPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(t('Category ဖျက်မလား?', 'Delete category?')),
+        title: Text('Delete category?'),
         content: Text(
-          t(
-            'Filter နှင့် quiz မှ ဖယ်ရှားပါမည်။ ရေမွှေး data ကို မဖျက်ပါ။',
-            'This removes it from filters and the quiz. Perfume data remains.',
-          ),
+          'This removes it from filters and the quiz. Perfume data remains.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(t('မလုပ်တော့', 'Cancel')),
+            child: Text('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(t('ဖျက်မယ်', 'Delete')),
+            child: Text('Delete'),
           ),
         ],
       ),
@@ -142,10 +138,7 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> editQuestion(int i, bool english) async {
-    final v = await ask(
-      english ? 'Question ${i + 1} · English' : 'မေးခွန်း ${i + 1} · မြန်မာ',
-      english ? en[i] : mm[i],
-    );
+    final v = await ask('Question ${i + 1}', english ? en[i] : mm[i]);
     if (v == null || v.isEmpty) return;
     setState(() {
       if (english) {
@@ -159,7 +152,14 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Admin demo')),
+    backgroundColor: Colors.white,
+    appBar: AppBar(
+      title: const Text('Admin demo'),
+      backgroundColor: Colors.white,
+      foregroundColor: const Color(0xff222222),
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+    ),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -168,10 +168,7 @@ class _AdminPageState extends State<AdminPage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              t(
-                'ဤ editor သည် ဒီဖုန်း/Browser တစ်ခုတည်းအတွက် demo ဖြစ်ပြီး sign-in မရှိပါ။ Production အတွက် secure backend လိုပါသည်။',
-                'This editor saves on this device/browser only and has no sign-in. A secure backend is required for production.',
-              ),
+              'This editor saves on this device/browser only and has no sign-in. A secure backend is required for production.',
             ),
           ),
         ),
@@ -180,7 +177,7 @@ class _AdminPageState extends State<AdminPage> {
           children: [
             Expanded(
               child: Text(
-                t('အနံ့ Category များ', 'Scent categories'),
+                'Scent categories',
                 style: const TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.bold,
@@ -189,7 +186,7 @@ class _AdminPageState extends State<AdminPage> {
             ),
             IconButton(
               onPressed: addCategory,
-              tooltip: t('ထည့်မယ်', 'Add'),
+              tooltip: 'Add',
               icon: const Icon(Icons.add_circle_outline),
             ),
           ],
@@ -203,12 +200,12 @@ class _AdminPageState extends State<AdminPage> {
                 children: [
                   IconButton(
                     onPressed: () => editCategory(e.key),
-                    tooltip: t('ပြင်မယ်', 'Edit'),
+                    tooltip: 'Edit',
                     icon: const Icon(Icons.edit_outlined),
                   ),
                   IconButton(
                     onPressed: () => deleteCategory(e.key),
-                    tooltip: t('ဖျက်မယ်', 'Delete'),
+                    tooltip: 'Delete',
                     icon: const Icon(Icons.delete_outline),
                   ),
                 ],
@@ -218,15 +215,12 @@ class _AdminPageState extends State<AdminPage> {
         ),
         const SizedBox(height: 26),
         Text(
-          t('Find My Scent မေးခွန်းများ', 'Find My Scent questions'),
+          'Find My Scent questions',
           style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 5),
         Text(
-          t(
-            'Quiz အလုပ်လုပ်ရန် မေးခွန်း ၄ ခု၏ အစီအစဉ်ကို ထိန်းထားပါ။ စာသားကို ဘာသာစကားနှစ်မျိုးစလုံး ပြင်နိုင်သည်။',
-            'The four question roles stay fixed for matching. You can edit wording in both languages.',
-          ),
+          'The four question roles stay fixed for matching. You can edit the wording of each question.',
         ),
         const SizedBox(height: 10),
         ...List.generate(
@@ -236,14 +230,6 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: [
-                  ListTile(
-                    title: Text(mm[i]),
-                    subtitle: const Text('မြန်မာ'),
-                    trailing: IconButton(
-                      onPressed: () => editQuestion(i, false),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                  ),
                   ListTile(
                     title: Text(en[i]),
                     subtitle: const Text('English'),
