@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'admin_page.dart';
+import 'sample_requests.dart';
 
 // Airbnb design tokens: pure white surfaces, near-black primary text,
 // grey secondary text, light dividers and the signature pink.
@@ -25,11 +26,12 @@ String occasionLabel(String value, bool english) => value;
 void main() => runApp(const Scently());
 
 class Offer {
-  final String shop, size, contact, channel, confirmed;
+  final String id, shop, size, contact, channel, confirmed;
   final int price;
   final bool available, published;
   Offer(Map j)
-    : shop = j['shop'] ?? '',
+    : id = j['id'] ?? '',
+      shop = j['shop'] ?? '',
       size = j['size'] ?? '',
       price = j['price'] ?? 0,
       contact = j['contact'] ?? '',
@@ -240,13 +242,13 @@ class _ScentlyState extends State<Scently> {
 
   Future<void> refresh() async {
     const url = String.fromEnvironment('CATALOG_URL');
-    if (url.isEmpty) return;
+    if (url.isEmpty && apiBase.isEmpty) return;
     try {
       final r = await http
-          .get(Uri.parse(url))
+          .get(apiBase.isEmpty ? Uri.parse(url) : apiEndpoint('catalog'))
           .timeout(const Duration(seconds: 12));
       if (r.statusCode != 200) throw Exception();
-      final list = jsonDecode(r.body) as List;
+      final list = jsonDecode(utf8.decode(r.bodyBytes)) as List;
       if (mounted) {
         setState(() {
           items = list
@@ -1446,7 +1448,10 @@ class _ScentlyState extends State<Scently> {
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'DEMO CATALOG · Images are illustrative, not product photos.',
+                    apiBase.isEmpty &&
+                            const String.fromEnvironment('CATALOG_URL').isEmpty
+                        ? 'DEMO CATALOG · Images are illustrative, not product photos.'
+                        : '',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: muted, fontSize: 12),
                   ),
@@ -2081,8 +2086,28 @@ class _ScentlyState extends State<Scently> {
         'Purchases',
         'Partner shops handle inquiries, payment and delivery.',
       ),
-      info('Demo status', 'The current catalog has no verified sample offers.'),
+      if (apiBase.isNotEmpty)
+        primary(
+          'My sample requests',
+          () => navKey.currentState!.push(
+            MaterialPageRoute(builder: (_) => const SampleRequestsPage()),
+          ),
+        )
+      else if (const String.fromEnvironment('CATALOG_URL').isEmpty)
+        info(
+          'Demo status',
+          'The bundled catalog has no verified sample offers.',
+        ),
       const SizedBox(height: 12),
+      if (apiBase.isNotEmpty) ...[
+        primary(
+          'Shop dashboard',
+          () => navKey.currentState!.push(
+            MaterialPageRoute(builder: (_) => const ShopDashboardPage()),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
       primary(
         'Open admin demo',
         () => navKey.currentState!.push(
@@ -2796,6 +2821,29 @@ class _DetailState extends State<Detail> {
     setState(() => saved = !saved);
   }
 
+  bool canRequest(Offer offer) => apiBase.isNotEmpty && offer.id.isNotEmpty;
+
+  Future<void> openOffer(Offer offer) async {
+    if (!canRequest(offer)) {
+      await contact(offer);
+      return;
+    }
+    final perfume = widget.p;
+    final sent = await requestSample(
+      context,
+      perfumeId: perfume.id,
+      offerId: offer.id,
+      perfume: perfume.name,
+      shop: offer.shop,
+      size: offer.size,
+      price: offer.price,
+    );
+    if (sent == true && mounted) {
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const SampleRequestsPage()));
+    }
+  }
+
   Future<void> contact(Offer o) async {
     final uri = Uri.tryParse(o.contact);
     if (uri != null && await canLaunchUrl(uri)) {
@@ -3449,9 +3497,9 @@ class _DetailState extends State<Detail> {
                   'Last confirmed: ${o.confirmed}',
                   style: const TextStyle(fontSize: 12, color: muted),
                 ),
-                if (o.available)
+                if (o.available && (canRequest(o) || o.contact.isNotEmpty))
                   TextButton.icon(
-                    onPressed: () => contact(o),
+                    onPressed: () => openOffer(o),
                     style: TextButton.styleFrom(
                       foregroundColor: ink,
                       textStyle: const TextStyle(
@@ -3460,7 +3508,11 @@ class _DetailState extends State<Detail> {
                       ),
                     ),
                     icon: const Icon(Icons.open_in_new, size: 18),
-                    label: Text('Contact via ${o.channel}'),
+                    label: Text(
+                      canRequest(o)
+                          ? 'Request sample'
+                          : 'Contact via ${o.channel}',
+                    ),
                   ),
               ],
             ),
@@ -3622,7 +3674,7 @@ class _DetailState extends State<Detail> {
             height: 48,
             child: FilledButton(
               onPressed: cheapestOffer != null
-                  ? () => contact(cheapestOffer)
+                  ? () => openOffer(cheapestOffer)
                   : null,
               style: FilledButton.styleFrom(
                 backgroundColor: coral,
@@ -3638,7 +3690,11 @@ class _DetailState extends State<Detail> {
                 ),
               ),
               child: Text(
-                cheapestOffer != null ? 'Contact shop' : 'No sample offers yet',
+                cheapestOffer == null
+                    ? 'No sample offers yet'
+                    : canRequest(cheapestOffer)
+                    ? 'Request sample'
+                    : 'Contact shop',
               ),
             ),
           ),
@@ -3646,7 +3702,7 @@ class _DetailState extends State<Detail> {
           Center(
             child: Text(
               cheapestOffer != null
-                  ? 'You will contact ${cheapestOffer.shop}'
+                  ? 'Offered by ${cheapestOffer.shop}'
                   : 'Verified shops will appear here',
               style: const TextStyle(fontSize: 13, height: 1.15, color: muted),
             ),
