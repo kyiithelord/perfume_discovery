@@ -174,6 +174,7 @@ class _ScentlyState extends State<Scently> {
   List<Perfume> items = demo;
   Map<String, String> familyOverrides = {};
   Set<String> saved = {};
+  Map<String, dynamic>? accountUser;
   Map<String, String> notes = {};
   String? error;
   @override
@@ -238,6 +239,31 @@ class _ScentlyState extends State<Scently> {
       });
     }
     await refresh();
+    final user = await currentUser();
+    if (mounted) setState(() => accountUser = user);
+    if (user != null) await claimGuestData();
+    await _syncWishlist();
+  }
+
+  /// Merge the server wishlist (device or account) with local saves.
+  Future<void> _syncWishlist() async {
+    if (apiBase.isEmpty) return;
+    try {
+      final serverIds = (await fetchWishlistIds()).toSet();
+      for (final id in saved.difference(serverIds)) {
+        try {
+          await addToWishlist(id);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() => saved = {...saved, ...serverIds});
+      (await SharedPreferences.getInstance()).setStringList(
+        'saved',
+        saved.toList(),
+      );
+    } catch (_) {
+      // Offline: keep the local wishlist.
+    }
   }
 
   Future<void> refresh() async {
@@ -280,6 +306,17 @@ class _ScentlyState extends State<Scently> {
       'saved',
       saved.toList(),
     );
+    if (apiBase.isNotEmpty) {
+      try {
+        if (saved.contains(id)) {
+          await addToWishlist(id);
+        } else {
+          await removeFromWishlist(id);
+        }
+      } catch (_) {
+        // Offline: local wishlist already updated.
+      }
+    }
   }
 
   Future<void> note(String id, String value) async {
@@ -331,6 +368,7 @@ class _ScentlyState extends State<Scently> {
       onNote: (v) => note(p.id, v),
       allPerfumes: items,
       onOpenPerfume: openReplacement,
+      onLogin: openAuth,
       onGoTab: (i) {
         if (navKey.currentState!.canPop()) navKey.currentState!.pop();
         setState(() => tab = i);
@@ -355,6 +393,16 @@ class _ScentlyState extends State<Scently> {
   /// Switch to another perfume at the current place (detail → detail).
   void openReplacement(Perfume p) =>
       navKey.currentState!.pushReplacement(_detailRoute(p));
+  Future<void> openAuth() async {
+    final ok = await navKey.currentState!.push<bool>(
+      MaterialPageRoute(builder: (_) => const AuthPage()),
+    );
+    if (ok == true && mounted) {
+      final user = await currentUser();
+      if (mounted) setState(() => accountUser = user);
+    }
+  }
+
   void openQuiz() => navKey.currentState!.push(
     MaterialPageRoute(
       builder: (_) => Quiz(
@@ -391,6 +439,10 @@ class _ScentlyState extends State<Scently> {
           fontSize: 16,
           fontWeight: FontWeight.w600,
         ),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
       ),
       textTheme: ThemeData.light().textTheme.apply(
         bodyColor: ink,
@@ -529,9 +581,14 @@ class _ScentlyState extends State<Scently> {
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: softBorder),
         ),
-        onSelected: (v) {
+        onSelected: (v) async {
           if (v == 'saved') setState(() => tab = 2);
           if (v == 'about') setState(() => tab = 3);
+          if (v == 'login') await openAuth();
+          if (v == 'logout') {
+            await clearAuth();
+            if (mounted) setState(() => accountUser = null);
+          }
         },
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
@@ -564,52 +621,76 @@ class _ScentlyState extends State<Scently> {
             ],
           ),
         ),
-        itemBuilder: (_) => [
-          const PopupMenuItem(
-            enabled: false,
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: Color(0xff6a6a6a),
-                  child: Icon(
-                    Icons.person_rounded,
-                    size: 24,
-                    color: Colors.white,
+        itemBuilder: (_) {
+          final userName = accountUser?['name'] as String? ?? 'Guest user';
+          final userEmail = accountUser?['email'] as String? ?? '';
+          return [
+            PopupMenuItem(
+              enabled: false,
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: const Color(0xff6a6a6a),
+                    child: accountUser == null
+                        ? const Icon(
+                            Icons.person_rounded,
+                            size: 24,
+                            color: Colors.white,
+                          )
+                        : Text(
+                            userName.isEmpty ? 'G' : userName[0].toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Guest user',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: ink,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Local demo account',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: muted),
-                      ),
-                    ],
+                        Text(
+                          accountUser == null
+                              ? 'Local demo account'
+                              : userEmail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: muted),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const PopupMenuDivider(),
-          const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
-          const PopupMenuItem(value: 'about', child: Text('About')),
-        ],
+            const PopupMenuDivider(),
+            if (apiBase.isNotEmpty && accountUser == null)
+              const PopupMenuItem(
+                value: 'login',
+                child: Text(
+                  'Log in / Sign up',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            if (apiBase.isNotEmpty && accountUser != null)
+              const PopupMenuItem(value: 'logout', child: Text('Log out')),
+            const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
+            const PopupMenuItem(value: 'about', child: Text('About')),
+          ];
+        },
       ),
     ],
   );
@@ -2062,96 +2143,59 @@ class _ScentlyState extends State<Scently> {
     );
   }
 
-  Widget about() => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      header(),
-      const SizedBox(height: 35),
-      Text(
-        'Explore scent.',
-        style: const TextStyle(
-          fontSize: 26,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.5,
-          color: ink,
-        ),
-      ),
-      const SizedBox(height: 20),
-      info('Scently', 'Scently helps you discover perfumes and sample offers.'),
-      info(
-        'Privacy',
-        'Your wishlist and private tasting notes stay on this device.',
-      ),
-      info(
-        'Purchases',
-        'Partner shops handle inquiries, payment and delivery.',
-      ),
-      if (apiBase.isNotEmpty)
-        primary(
-          'My sample requests',
-          () => navKey.currentState!.push(
-            MaterialPageRoute(builder: (_) => const SampleRequestsPage()),
+  Widget _accountRow(
+    IconData icon,
+    String title,
+    String sub,
+    VoidCallback onTap,
+  ) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: sage,
+            child: Icon(icon, size: 20, color: ink),
           ),
-        )
-      else if (const String.fromEnvironment('CATALOG_URL').isEmpty)
-        info(
-          'Demo status',
-          'The bundled catalog has no verified sample offers.',
-        ),
-      const SizedBox(height: 12),
-      if (apiBase.isNotEmpty) ...[
-        primary(
-          'Shop dashboard',
-          () => navKey.currentState!.push(
-            MaterialPageRoute(builder: (_) => const ShopDashboardPage()),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-      primary(
-        'Open admin demo',
-        () => navKey.currentState!.push(
-          MaterialPageRoute(
-            builder: (_) => AdminPage(
-              english: english,
-              categories: categories,
-              questionsMm: questionsMm,
-              questionsEn: questionsEn,
-              onCategories: (value) => setState(() {
-                categories = value;
-                if (!categories.contains(family)) family = 'All';
-              }),
-              onQuestions: (mm, en) => setState(() {
-                questionsMm = mm;
-                questionsEn = en;
-              }),
-              onReassign: reassignCategory,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+                Text(sub, style: const TextStyle(fontSize: 13, color: muted)),
+              ],
             ),
           ),
-        ),
+          const Icon(Icons.chevron_right_rounded, color: muted),
+        ],
       ),
-    ],
-  );
-  Widget info(String title, String body) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: softBorder),
     ),
+  );
+
+  Widget _aboutText(String title, String body) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
           style: const TextStyle(
-            fontWeight: FontWeight.w600,
             fontSize: 16,
+            fontWeight: FontWeight.w600,
             color: ink,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           body,
           style: const TextStyle(height: 1.5, color: muted, fontSize: 15),
@@ -2159,6 +2203,151 @@ class _ScentlyState extends State<Scently> {
       ],
     ),
   );
+
+  Widget about() {
+    final displayName = accountUser?['name'] as String? ?? 'Guest user';
+    final displayEmail = accountUser?['email'] as String? ?? '';
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        header(),
+        const SizedBox(height: 32),
+        const Text(
+          'Account',
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
+            color: ink,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 28,
+              backgroundColor: accountUser == null
+                  ? const Color(0xff6a6a6a)
+                  : sage,
+              child: accountUser == null
+                  ? const Icon(
+                      Icons.person_rounded,
+                      size: 28,
+                      color: Colors.white,
+                    )
+                  : Text(
+                      displayName.isEmpty ? 'G' : displayName[0].toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: coral,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    accountUser == null
+                        ? 'Log in to sync requests and wishlist'
+                        : displayEmail,
+                    style: const TextStyle(fontSize: 14, color: muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Divider(height: 1, thickness: 1, color: softBorder),
+        if (apiBase.isNotEmpty)
+          _accountRow(
+            Icons.receipt_long_outlined,
+            'My sample requests',
+            'Track your sample requests',
+            () => navKey.currentState!.push(
+              MaterialPageRoute(builder: (_) => const SampleRequestsPage()),
+            ),
+          ),
+        if (apiBase.isNotEmpty && accountUser == null)
+          _accountRow(
+            Icons.person_outline_rounded,
+            'Log in / Sign up',
+            'Sync across devices',
+            openAuth,
+          ),
+        if (apiBase.isNotEmpty && accountUser != null)
+          _accountRow(Icons.logout_rounded, 'Log out', displayEmail, () async {
+            await clearAuth();
+            if (mounted) setState(() => accountUser = null);
+          }),
+        if (apiBase.isNotEmpty)
+          _accountRow(
+            Icons.storefront_outlined,
+            'Shop dashboard',
+            'Manage sample requests for your shop',
+            () => navKey.currentState!.push(
+              MaterialPageRoute(builder: (_) => const ShopDashboardPage()),
+            ),
+          ),
+        _accountRow(
+          Icons.settings_outlined,
+          'Admin demo',
+          'Categories and quiz wording (local demo)',
+          () => navKey.currentState!.push(
+            MaterialPageRoute(
+              builder: (_) => AdminPage(
+                english: english,
+                categories: categories,
+                questionsMm: questionsMm,
+                questionsEn: questionsEn,
+                onCategories: (value) => setState(() {
+                  categories = value;
+                  if (!categories.contains(family)) family = 'All';
+                }),
+                onQuestions: (mm, en) => setState(() {
+                  questionsMm = mm;
+                  questionsEn = en;
+                }),
+                onReassign: reassignCategory,
+              ),
+            ),
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: softBorder),
+        _aboutText(
+          'Scently',
+          'Scently helps you discover perfumes and sample offers.',
+        ),
+        _aboutText(
+          'Privacy',
+          apiBase.isNotEmpty
+              ? 'Requests, wishlist and reviews sync securely to your account (or this device as a guest). Private tasting notes stay on this device.'
+              : 'Your wishlist and private tasting notes stay on this device.',
+        ),
+        _aboutText(
+          'Purchases',
+          'Partner shops handle inquiries, payment and delivery.',
+        ),
+        if (apiBase.isEmpty &&
+            const String.fromEnvironment('CATALOG_URL').isEmpty)
+          _aboutText(
+            'Demo status',
+            'The bundled catalog has no verified sample offers.',
+          ),
+      ],
+    );
+  }
 }
 
 /// Round ‹ › pager button used beside rail titles, as on Airbnb.
@@ -2666,7 +2855,7 @@ class _PerfumeCardState extends State<_PerfumeCard> {
                         ),
                         TextSpan(
                           text: widget.cheapestPrice != null
-                              ? ' · sample available'
+                              ? ' · sample'
                               : ' · No sample yet',
                           style: const TextStyle(
                             fontSize: 14,
@@ -2784,6 +2973,7 @@ class Detail extends StatefulWidget {
   final List<Perfume> allPerfumes;
   final ValueChanged<Perfume>? onOpenPerfume;
   final ValueChanged<String>? onSearchFamily;
+  final VoidCallback? onLogin;
   const Detail({
     super.key,
     required this.p,
@@ -2797,6 +2987,7 @@ class Detail extends StatefulWidget {
     this.onOpenFilters,
     this.onOpenPerfume,
     this.onSearchFamily,
+    this.onLogin,
   });
   @override
   State<Detail> createState() => _DetailState();
@@ -3518,6 +3709,19 @@ class _DetailState extends State<Detail> {
             ),
           ),
         ),
+        if (apiBase.isNotEmpty) ...[
+          divider(),
+          heading('Reviews'),
+          const SizedBox(height: 12),
+          PerfumeReviewsSection(
+            perfumeId: p.id,
+            canRequestSample:
+                cheapestOffer != null && canRequest(cheapestOffer),
+            onRequestSample: cheapestOffer != null
+                ? () => openOffer(cheapestOffer)
+                : null,
+          ),
+        ],
         divider(),
         heading('Private tasting note'),
         const SizedBox(height: 10),
@@ -3798,6 +4002,7 @@ class _DetailState extends State<Detail> {
       onSelected: (v) {
         if (v == 'saved') widget.onGoTab?.call(2);
         if (v == 'about') widget.onGoTab?.call(3);
+        if (v == 'login') widget.onLogin?.call();
       },
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
@@ -3869,6 +4074,14 @@ class _DetailState extends State<Detail> {
           ),
         ),
         const PopupMenuDivider(),
+        if (widget.onLogin != null)
+          const PopupMenuItem(
+            value: 'login',
+            child: Text(
+              'Log in / Sign up',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
         const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
         const PopupMenuItem(value: 'about', child: Text('About')),
       ],
