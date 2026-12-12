@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -213,6 +214,47 @@ Future<Map<String, String>> fetchCatalogImages() async {
   }
 }
 
+/// Upload one picked photo for a shop; returns its server URL
+/// (e.g. "/uploads/ab12....png").
+Future<String> uploadShopPhoto(
+  String sessionKey,
+  List<int> bytes, {
+  String filename = 'photo.jpg',
+}) async {
+  try {
+    final ext = filename.contains('.')
+        ? filename.split('.').last.toLowerCase()
+        : 'jpg';
+    final mime = switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => 'image/jpeg',
+    };
+    final request = http.MultipartRequest('POST', apiEndpoint('shop/photos'))
+      ..headers['Authorization'] = 'Bearer $sessionKey'
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          bytes,
+          filename: filename,
+          contentType: http.MediaType.parse(mime),
+        ),
+      );
+    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    final result = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw RequestError(result['error'] as String);
+    }
+    return result['url'] as String;
+  } on RequestError {
+    rethrow;
+  } catch (_) {
+    throw const RequestError('Could not upload the photo. Please try again.');
+  }
+}
+
 Future<bool?> requestSample(
   BuildContext context, {
   required String perfumeId,
@@ -348,7 +390,7 @@ class SampleRequestsPage extends StatefulWidget {
 
 class _SampleRequestsPageState extends State<SampleRequestsPage> {
   late Future<dynamic> requests = _request();
-  String _filter = 'all';
+  String _tab = 'all';
   Map<String, String> _images = {};
 
   @override
@@ -410,25 +452,6 @@ class _SampleRequestsPageState extends State<SampleRequestsPage> {
     );
   }
 
-  Widget _filterChip(String value, String label) {
-    final selected = _filter == value;
-    return ChoiceChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          color: selected ? Colors.white : _ink,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-      selectedColor: _ink,
-      side: BorderSide(color: selected ? _ink : _line),
-      selected: selected,
-      onSelected: (_) => setState(() => _filter = value),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
@@ -441,9 +464,24 @@ class _SampleRequestsPageState extends State<SampleRequestsPage> {
         }
         final error = snapshot.error;
         final items = snapshot.data as List? ?? [];
-        final visible = items
-            .where((e) => _filter == 'all' || (e as Map)['status'] == _filter)
-            .toList();
+        bool inTab(Map<dynamic, dynamic> e) => switch (_tab) {
+          'upcoming' => e['status'] == 'pending' || e['status'] == 'confirmed',
+          'past' =>
+            e['status'] == 'completed' ||
+                e['status'] == 'declined' ||
+                e['status'] == 'cancelled',
+          _ => true,
+        };
+        final visible = items.where((e) => inTab(e as Map)).toList();
+        int countFor(String tab) => items.where((e) {
+          final st = (e as Map)['status'];
+          return switch (tab) {
+            'upcoming' => st == 'pending' || st == 'confirmed',
+            'past' =>
+              st == 'completed' || st == 'declined' || st == 'cancelled',
+            _ => true,
+          };
+        }).length;
         return _RequestPageBody(
           children: [
             const _PageHeading(
@@ -461,17 +499,23 @@ class _SampleRequestsPageState extends State<SampleRequestsPage> {
                 text: 'Your sample requests will appear here.',
               )
             else ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _filterChip('all', 'All'),
-                  _filterChip('pending', 'Pending'),
-                  _filterChip('confirmed', 'Confirmed'),
-                  _filterChip('completed', 'Completed'),
-                  _filterChip('declined', 'Declined'),
-                  _filterChip('cancelled', 'Cancelled'),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(
+                    value: 'all',
+                    label: Text('All (${items.length})'),
+                  ),
+                  ButtonSegment(
+                    value: 'upcoming',
+                    label: Text('Upcoming (${countFor('upcoming')})'),
+                  ),
+                  ButtonSegment(
+                    value: 'past',
+                    label: Text('Past (${countFor('past')})'),
+                  ),
                 ],
+                selected: {_tab},
+                onSelectionChanged: (s) => setState(() => _tab = s.first),
               ),
               const SizedBox(height: 22),
               if (visible.isEmpty)
@@ -487,20 +531,11 @@ class _SampleRequestsPageState extends State<SampleRequestsPage> {
                     child: Column(
                       children: [
                         for (final raw in visible)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: _RequestCard(
-                              item: Map<String, dynamic>.from(raw as Map),
-                              imageUrl: _images[raw['perfume_id'] as String?],
-                              onTap: () =>
-                                  _showDetail(Map<String, dynamic>.from(raw)),
-                              onCancel:
-                                  (raw['status'] == 'pending' ||
-                                      raw['status'] == 'confirmed')
-                                  ? () =>
-                                        _cancel(Map<String, dynamic>.from(raw))
-                                  : null,
-                            ),
+                          _TripRow(
+                            item: Map<String, dynamic>.from(raw as Map),
+                            imageUrl: _images[raw['perfume_id'] as String?],
+                            onTap: () =>
+                                _showDetail(Map<String, dynamic>.from(raw)),
                           ),
                       ],
                     ),
@@ -536,6 +571,10 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
   String filter = 'all';
   List<Map<String, dynamic>> requests = [];
   Map<String, String> _images = {};
+  bool _productsTab = false;
+  List<Map<String, dynamic>> _products = [];
+  bool _productsBusy = false;
+  String? _productsError;
 
   @override
   void initState() {
@@ -708,6 +747,128 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
     error = null;
   });
 
+  Map<String, String> get _shopHeaders => {
+    'Authorization': 'Bearer $sessionKey',
+  };
+
+  Future<void> _loadProducts() async {
+    if (sessionKey == null) return;
+    setState(() {
+      _productsBusy = true;
+      _productsError = null;
+    });
+    try {
+      final result = await _requestJson('shop/products', _shopHeaders);
+      if (!mounted) return;
+      setState(
+        () => _products = [
+          for (final e in result as List) Map<String, dynamic>.from(e as Map),
+        ],
+      );
+    } on RequestError catch (problem) {
+      if (mounted) setState(() => _productsError = problem.message);
+    } finally {
+      if (mounted) setState(() => _productsBusy = false);
+    }
+  }
+
+  Future<void> _openProduct(Map<String, dynamic>? product) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ShopProductPage(sessionKey: sessionKey!, product: product),
+      ),
+    );
+    if (changed == true) await _loadProducts();
+  }
+
+  Future<void> _reviewRequester(Map<String, dynamic> item) async {
+    var rating = 5;
+    final body = TextEditingController();
+    String? dialogError;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text('Review requester'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "${item['perfume']} · ${item['size']}",
+                  style: const TextStyle(color: _quiet),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (var i = 1; i <= 5; i++)
+                      IconButton(
+                        tooltip: '$i stars',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        iconSize: 28,
+                        onPressed: () => update(() => rating = i),
+                        icon: Icon(
+                          i <= rating
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: i <= rating ? _accent : _quiet,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: body,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Your review',
+                    border: _fieldBorder,
+                    errorText: dialogError,
+                    errorMaxLines: 3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              style: _primaryButton,
+              onPressed: () async {
+                try {
+                  await _requestJson(
+                    'shop/requests/${item['id']}/review',
+                    _shopHeaders,
+                    {'rating': rating, 'body': body.text.trim()},
+                    'POST',
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } on RequestError catch (problem) {
+                  update(() => dialogError = problem.message);
+                }
+              },
+              child: const Text('Submit review'),
+            ),
+          ],
+        ),
+      ),
+    );
+    body.dispose();
+    if (mounted && ok == true) await load();
+  }
+
   Future<void> decide(Map<String, dynamic> item, String status) async {
     final action = switch (status) {
       'confirmed' => 'Confirm',
@@ -764,74 +925,137 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
                   ? '1 request awaiting your response'
                   : '$pending requests awaiting your response',
             ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (value, label) in [
-                  ('all', 'All requests'),
-                  ('pending', 'Pending'),
-                  ('confirmed', 'Confirmed'),
-                  ('completed', 'Completed'),
-                  ('declined', 'Declined'),
-                  ('cancelled', 'Cancelled'),
-                ])
-                  ChoiceChip(
-                    label: Text(
-                      label,
-                      style: TextStyle(
-                        color: filter == value ? Colors.white : _ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    showCheckmark: false,
-                    shape: const StadiumBorder(),
-                    selectedColor: _ink,
-                    side: BorderSide(color: filter == value ? _ink : _line),
-                    selected: filter == value,
-                    onSelected: (_) => setState(() => filter = value),
-                  ),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'requests', label: Text('Requests')),
+                ButtonSegment(value: 'products', label: Text('My products')),
               ],
+              selected: {_productsTab ? 'products' : 'requests'},
+              onSelectionChanged: (s) {
+                setState(() => _productsTab = s.first == 'products');
+                if (_productsTab) _loadProducts();
+              },
             ),
-            const SizedBox(height: 22),
-            if (error != null) ...[
-              _RequestNotice(icon: Icons.info_outline, text: error!),
-              const SizedBox(height: 16),
-            ],
-            if (visible.isEmpty)
-              const _RequestNotice(
-                icon: Icons.inbox_outlined,
-                text: 'No requests in this view.',
-              )
-            else
-              Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  child: Column(
-                    children: [
-                      for (final item in visible)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _RequestCard(
-                            item: item,
-                            showContact: true,
-                            imageUrl: _images[item['perfume_id'] as String?],
-                            confirm: busy
-                                ? null
-                                : () => decide(item, 'confirmed'),
-                            decline: busy
-                                ? null
-                                : () => decide(item, 'declined'),
-                            complete: busy
-                                ? null
-                                : () => decide(item, 'completed'),
-                          ),
+            const SizedBox(height: 18),
+            if (!_productsTab) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (value, label) in [
+                    ('all', 'All requests'),
+                    ('pending', 'Pending'),
+                    ('confirmed', 'Confirmed'),
+                    ('completed', 'Completed'),
+                    ('declined', 'Declined'),
+                    ('cancelled', 'Cancelled'),
+                  ])
+                    ChoiceChip(
+                      label: Text(
+                        label,
+                        style: TextStyle(
+                          color: filter == value ? Colors.white : _ink,
+                          fontWeight: FontWeight.w600,
                         ),
-                    ],
+                      ),
+                      showCheckmark: false,
+                      shape: const StadiumBorder(),
+                      selectedColor: _ink,
+                      side: BorderSide(color: filter == value ? _ink : _line),
+                      selected: filter == value,
+                      onSelected: (_) => setState(() => filter = value),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              if (error != null) ...[
+                _RequestNotice(icon: Icons.info_outline, text: error!),
+                const SizedBox(height: 16),
+              ],
+              if (visible.isEmpty)
+                const _RequestNotice(
+                  icon: Icons.inbox_outlined,
+                  text: 'No requests in this view.',
+                )
+              else
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 880),
+                    child: Column(
+                      children: [
+                        for (final item in visible)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _RequestCard(
+                              item: item,
+                              showContact: true,
+                              imageUrl: _images[item['perfume_id'] as String?],
+                              confirm: busy
+                                  ? null
+                                  : () => decide(item, 'confirmed'),
+                              decline: busy
+                                  ? null
+                                  : () => decide(item, 'declined'),
+                              complete: busy
+                                  ? null
+                                  : () => decide(item, 'completed'),
+                              onReviewRequester: item['status'] == 'completed'
+                                  ? () => _reviewRequester(item)
+                                  : null,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
+            ],
+            if (_productsTab) ...[
+              Row(
+                children: [
+                  const Spacer(),
+                  FilledButton.icon(
+                    style: _primaryButton,
+                    onPressed: _productsBusy ? null : () => _openProduct(null),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('New product'),
+                  ),
+                ],
               ),
+              const SizedBox(height: 16),
+              if (_productsError != null)
+                _RequestNotice(icon: Icons.info_outline, text: _productsError!)
+              else if (_productsBusy)
+                const SizedBox(
+                  height: 160,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_products.isEmpty)
+                const _RequestNotice(
+                  icon: Icons.inbox_outlined,
+                  text: 'No products yet. Add your first product.',
+                )
+              else
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 880),
+                    child: Column(
+                      children: [
+                        for (final prod in _products)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _ProductRow(
+                              product: prod,
+                              imageUrl: _images[prod['id'] as String?],
+                              onTap: () => _openProduct(prod),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ] else
             _signInCard(),
         ],
@@ -1057,16 +1281,17 @@ AppBar _requestBar(
 );
 
 class _RequestPageBody extends StatelessWidget {
-  const _RequestPageBody({required this.children});
+  const _RequestPageBody({required this.children, this.maxWidth = 920});
 
   final List<Widget> children;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1100),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 36),
           children: children,
@@ -1140,6 +1365,136 @@ class _RequestNotice extends StatelessWidget {
   );
 }
 
+/// Airbnb Trips-style row for the customer's request list: photo left,
+/// status + title + shop/price in the middle, chevron right, divider
+/// below. Tapping opens the timeline detail (with Cancel inside).
+class _TripRow extends StatelessWidget {
+  const _TripRow({required this.item, this.imageUrl, this.onTap});
+  final Map<String, dynamic> item;
+  final String? imageUrl;
+  final VoidCallback? onTap;
+
+  static String _fmtDate(Object? v) {
+    final s = '$v';
+    return s.length >= 10 ? s.substring(0, 10) : s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = item['status'] as String;
+    final (dotColor, statusText) = switch (status) {
+      'pending' => (const Color(0xffb7791f), 'Pending'),
+      'confirmed' => (const Color(0xff266045), 'Confirmed'),
+      'completed' => (const Color(0xff266045), 'Completed'),
+      'declined' => (const Color(0xff8e2845), 'Declined'),
+      _ => (_quiet, 'Cancelled'),
+    };
+    final url = imageUrl;
+    final fallback = Container(
+      width: 118,
+      height: 92,
+      color: const Color(0xfff7f7f7),
+      child: const Icon(Icons.spa_rounded, size: 28, color: _accent),
+    );
+    return Column(
+      children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: url == null || url.isEmpty
+                      ? fallback
+                      : url.startsWith('http')
+                      ? Image.network(
+                          url,
+                          width: 118,
+                          height: 92,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallback,
+                        )
+                      : Image.asset(
+                          url,
+                          width: 118,
+                          height: 92,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: dotColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: dotColor,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            _fmtDate(item['created_at']),
+                            style: const TextStyle(fontSize: 12, color: _quiet),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item['perfume'] as String,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: _ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "${item['shop']} · ${item['size']}",
+                        style: const TextStyle(color: _quiet),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _price(item['price']),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 34),
+                  child: Icon(Icons.chevron_right_rounded, color: _quiet),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: _line),
+      ],
+    );
+  }
+}
+
 class _RequestCard extends StatelessWidget {
   const _RequestCard({
     required this.item,
@@ -1147,14 +1502,13 @@ class _RequestCard extends StatelessWidget {
     this.confirm,
     this.decline,
     this.complete,
-    this.onCancel,
-    this.onTap,
+    this.onReviewRequester,
     this.imageUrl,
   });
 
   final Map<String, dynamic> item;
   final bool showContact;
-  final VoidCallback? confirm, decline, complete, onCancel, onTap;
+  final VoidCallback? confirm, decline, complete, onReviewRequester;
   final String? imageUrl;
 
   static String _fmtDate(Object? v) {
@@ -1219,7 +1573,6 @@ class _RequestCard extends StatelessWidget {
     return _RequestSurface(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1289,11 +1642,6 @@ class _RequestCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onTap != null)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Icon(Icons.chevron_right_rounded, color: _quiet),
-                  ),
               ],
             ),
             if (showContact) ...[
@@ -1332,19 +1680,13 @@ class _RequestCard extends StatelessWidget {
                 child: const Text('Mark completed'),
               ),
             ],
-            if (onCancel != null &&
-                (status == 'pending' || status == 'confirmed')) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: onCancel,
-                  style: TextButton.styleFrom(
-                    foregroundColor: _accent,
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: const Text('Cancel request'),
-                ),
+            if (showContact &&
+                status == 'completed' &&
+                onReviewRequester != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: onReviewRequester,
+                child: const Text('Review requester'),
               ),
             ],
           ],
@@ -1419,6 +1761,7 @@ class _RequestDetailDialogState extends State<_RequestDetailDialog> {
                 : List<Map<String, dynamic>>.from(
                     (detail['history'] as List?) ?? [],
                   );
+            final requesterReview = detail?['requester_review'] as Map?;
             return SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1497,6 +1840,55 @@ class _RequestDetailDialogState extends State<_RequestDetailDialog> {
                           ],
                         ),
                       ),
+                  if (requesterReview != null) ...[
+                    const SizedBox(height: 16),
+                    _RequestSurface(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Shop’s review of you',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: _ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              for (var i = 1; i <= 5; i++)
+                                Icon(
+                                  i <=
+                                          ((requesterReview['rating'] as num?)
+                                                  ?.toInt() ??
+                                              0)
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
+                                  size: 14,
+                                  color:
+                                      i <=
+                                          ((requesterReview['rating'] as num?)
+                                                  ?.toInt() ??
+                                              0)
+                                      ? _accent
+                                      : _quiet,
+                                ),
+                            ],
+                          ),
+                          if (((requesterReview['body'] as String?) ?? '')
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(requesterReview['body'] as String),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(
+                            '${requesterReview['author_name']} · ${requesterReview['created_at']}',
+                            style: const TextStyle(fontSize: 12, color: _quiet),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             );
@@ -1596,6 +1988,7 @@ class _AuthPageState extends State<AuthPage> {
     backgroundColor: Colors.white,
     appBar: _requestBar(_register ? 'Create your account' : 'Log in'),
     body: _RequestPageBody(
+      maxWidth: 560,
       children: [
         _PageHeading(
           title: _register ? 'Create your account' : 'Log in to Scently',
@@ -1927,5 +2320,876 @@ class _PerfumeReviewsSectionState extends State<PerfumeReviewsSection> {
         ],
       );
     },
+  );
+}
+
+/// One row in the shop's "My products" list.
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({required this.product, this.imageUrl, this.onTap});
+  final Map<String, dynamic> product;
+  final String? imageUrl;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final published = product['published'] == true;
+    final offers = (product['offers'] as List?) ?? const [];
+    int? cheapest;
+    for (final o in offers) {
+      final price = (o as Map)['price'] as int?;
+      if (price != null && (cheapest == null || price < cheapest)) {
+        cheapest = price;
+      }
+    }
+    final fallback = Container(
+      width: 72,
+      height: 72,
+      color: const Color(0xfff7f7f7),
+      child: const Icon(Icons.spa_rounded, size: 26, color: _accent),
+    );
+    final url = imageUrl;
+    return _RequestSurface(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: url == null || url.isEmpty
+                  ? fallback
+                  : url.startsWith('http')
+                  ? Image.network(
+                      url,
+                      width: 72,
+                      height: 72,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    )
+                  : Image.asset(
+                      url,
+                      width: 72,
+                      height: 72,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product['name'] as String? ?? '',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: _ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "${product['brand']} · ${product['family']}",
+                    style: const TextStyle(color: _quiet),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: published
+                              ? const Color(0xffe6f3eb)
+                              : const Color(0xfffff2df),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            published ? 'Published' : 'Draft',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: published
+                                  ? const Color(0xff266045)
+                                  : const Color(0xff775016),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          offers.isEmpty
+                              ? 'No offers yet'
+                              : cheapest != null
+                              ? '${offers.length} offers · from ${_price(cheapest)}'
+                              : '${offers.length} offers',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: _quiet),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: _quiet),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Create/edit a shop product and manage its sample offers — the
+/// host-listing flow (draft → add offer → publish).
+class ShopProductPage extends StatefulWidget {
+  const ShopProductPage({super.key, required this.sessionKey, this.product});
+  final String sessionKey;
+  final Map<String, dynamic>? product;
+  @override
+  State<ShopProductPage> createState() => _ShopProductPageState();
+}
+
+class _ShopProductPageState extends State<ShopProductPage> {
+  final _brand = TextEditingController();
+  final _name = TextEditingController();
+  final _description = TextEditingController();
+  final _notes = TextEditingController();
+  final _urlText = TextEditingController();
+  List<String> _imageUrls = [];
+  bool _uploading = false;
+  final _offerSize = TextEditingController();
+  final _offerPrice = TextEditingController();
+  final _offerChannel = TextEditingController();
+  final _offerContact = TextEditingController();
+  String _family = 'Floral';
+  String _occasion = 'Everyday';
+  bool _offerAvailable = true;
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _product;
+
+  Map<String, String> get _headers => {
+    'Authorization': 'Bearer ${widget.sessionKey}',
+  };
+  bool get _isNew => _product == null;
+  bool get _published => _product?['published'] == true;
+  List<Map<String, dynamic>> get _offers => _product == null
+      ? const []
+      : [
+          for (final o in (_product!['offers'] as List?) ?? const [])
+            Map<String, dynamic>.from(o as Map),
+        ];
+
+  @override
+  void initState() {
+    super.initState();
+    _product = widget.product;
+    final p = widget.product;
+    if (p != null) {
+      _brand.text = p['brand'] as String? ?? '';
+      _name.text = p['name'] as String? ?? '';
+      _description.text =
+          (p['descriptionEn'] ?? p['description'] ?? '') as String;
+      _notes.text = ((p['notes'] as List?) ?? const []).join(', ');
+      _imageUrls = [
+        for (final x in (p['images'] as List?) ?? const []) x as String,
+      ];
+      _family = p['family'] as String? ?? 'Floral';
+      _occasion = p['occasion'] as String? ?? 'Everyday';
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _brand,
+      _name,
+      _description,
+      _notes,
+      _urlText,
+      _offerSize,
+      _offerPrice,
+      _offerChannel,
+      _offerContact,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final result = await _requestJson('shop/products', _headers);
+    for (final e in result as List) {
+      final m = Map<String, dynamic>.from(e as Map);
+      if (m['id'] == _product?['id']) {
+        if (mounted) setState(() => _product = m);
+        return;
+      }
+    }
+  }
+
+  Future<bool> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      return true;
+    } on RequestError catch (problem) {
+      if (mounted) setState(() => _error = problem.message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _absUrl(String url) => url.startsWith('/')
+      ? '${apiBase.replaceFirst(RegExp(r'/+$'), '')}$url'
+      : url;
+
+  Widget _photoThumb(String url) {
+    final src = _absUrl(url);
+    final fallback = Container(
+      width: 92,
+      height: 92,
+      color: const Color(0xfff7f7f7),
+      child: const Icon(Icons.image_outlined, size: 26, color: _quiet),
+    );
+    final img = src.startsWith('http')
+        ? Image.network(
+            src,
+            width: 92,
+            height: 92,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          )
+        : Image.asset(
+            src,
+            width: 92,
+            height: 92,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+    return Stack(
+      children: [
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: img),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: _busy ? null : () => setState(() => _imageUrls.remove(url)),
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.close_rounded, size: 16, color: _accent),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickAndUploadPhotos() async {
+    List<PlatformFile> files;
+    try {
+      files = await FilePicker.pickFiles(
+        type: FileType.image,
+        compressionQuality: 80,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open the file picker.');
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    setState(() {
+      _uploading = true;
+      _busy = true;
+      _error = null;
+    });
+    for (final file in files) {
+      try {
+        final bytes = await file.readAsBytes();
+        if (bytes.length > 10 * 1024 * 1024) {
+          if (mounted) {
+            final mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
+            setState(() => _error = '${file.name} is $mb MB (max 10 MB).');
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('${file.name} is too large (max 10 MB).')),
+            );
+          }
+          continue;
+        }
+        final url = await uploadShopPhoto(
+          widget.sessionKey,
+          bytes,
+          filename: file.name,
+        );
+        if (mounted) setState(() => _imageUrls = [..._imageUrls, url]);
+      } on RequestError catch (problem) {
+        if (mounted) {
+          setState(() => _error = problem.message);
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(problem.message)));
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() => _error = 'Could not upload the photo.');
+        }
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _uploading = false;
+        _busy = false;
+      });
+    }
+  }
+
+  Widget _photosSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Photos',
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: _ink,
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (_imageUrls.isEmpty)
+        const Text('No photos yet.', style: TextStyle(color: _quiet))
+      else
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [for (final url in _imageUrls) _photoThumb(url)],
+        ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          FilledButton.icon(
+            style: _primaryButton,
+            onPressed: _busy ? null : _pickAndUploadPhotos,
+            icon: _uploading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.cloud_upload_outlined, size: 18),
+            label: Text(_uploading ? 'Uploading…' : 'Upload photo'),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: _urlText,
+              enabled: !_busy,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Photo URL or asset path',
+                border: _fieldBorder,
+              ),
+              onSubmitted: (_) {
+                final value = _urlText.text.trim();
+                if (value.isNotEmpty) {
+                  setState(() {
+                    _imageUrls = [..._imageUrls, value];
+                    _urlText.clear();
+                  });
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Future<void> _save() async {
+    if (_brand.text.trim().isEmpty || _name.text.trim().isEmpty) {
+      setState(() => _error = 'Enter the brand and name.');
+      return;
+    }
+    final body = <String, Object>{
+      'brand': _brand.text.trim(),
+      'name': _name.text.trim(),
+      'family': _family,
+      'occasion': _occasion,
+      'description': _description.text.trim(),
+      'description_en': _description.text.trim(),
+      'notes': [
+        for (final n in _notes.text.split(','))
+          if (n.trim().isNotEmpty) n.trim(),
+      ],
+      'images': _imageUrls,
+    };
+    final ok = await _run(() async {
+      final result = await _requestJson(
+        _isNew ? 'shop/products' : 'shop/products/${_product!['id']}',
+        _headers,
+        body,
+        _isNew ? 'POST' : 'PATCH',
+      );
+      if (mounted) {
+        setState(() => _product = Map<String, dynamic>.from(result as Map));
+      }
+    });
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Product saved')));
+    }
+  }
+
+  Future<void> _addOffer() async {
+    final price = int.tryParse(_offerPrice.text.trim());
+    if (_offerSize.text.trim().isEmpty || price == null || price <= 0) {
+      setState(() => _error = 'Enter an offer size and a valid price.');
+      return;
+    }
+    final ok = await _run(() async {
+      await _requestJson('shop/products/${_product!['id']}/offers', _headers, {
+        'size': _offerSize.text.trim(),
+        'price': price,
+        'channel': _offerChannel.text.trim(),
+        'contact': _offerContact.text.trim(),
+        'available': _offerAvailable,
+      }, 'POST');
+      await _refresh();
+    });
+    if (ok && mounted) {
+      _offerSize.clear();
+      _offerPrice.clear();
+      _offerChannel.clear();
+      _offerContact.clear();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Offer added')));
+    }
+  }
+
+  Future<void> _editOffer(Map<String, dynamic> offer) async {
+    final size = TextEditingController(text: offer['size'] as String? ?? '');
+    final price = TextEditingController(text: '${offer['price'] ?? ''}');
+    final channel = TextEditingController(
+      text: offer['channel'] as String? ?? '',
+    );
+    final contact = TextEditingController(
+      text: offer['contact'] as String? ?? '',
+    );
+    var available = offer['available'] == true;
+    String? dialogError;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text('Edit offer'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: size,
+                  decoration: InputDecoration(
+                    labelText: 'Size',
+                    border: _fieldBorder,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Price (MMK)',
+                    border: _fieldBorder,
+                    errorText: dialogError,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: channel,
+                  decoration: InputDecoration(
+                    labelText: 'Channel',
+                    border: _fieldBorder,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: contact,
+                  decoration: InputDecoration(
+                    labelText: 'Contact',
+                    border: _fieldBorder,
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Available'),
+                  value: available,
+                  onChanged: (v) => update(() => available = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              style: _primaryButton,
+              onPressed: () async {
+                final parsed = int.tryParse(price.text.trim());
+                if (size.text.trim().isEmpty || parsed == null || parsed <= 0) {
+                  update(() => dialogError = 'Enter a size and valid price.');
+                  return;
+                }
+                try {
+                  await _requestJson('shop/offers/${offer['id']}', _headers, {
+                    'size': size.text.trim(),
+                    'price': parsed,
+                    'channel': channel.text.trim(),
+                    'contact': contact.text.trim(),
+                    'available': available,
+                  }, 'PATCH');
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } on RequestError catch (problem) {
+                  update(() => dialogError = problem.message);
+                }
+              },
+              child: const Text('Save offer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    size.dispose();
+    price.dispose();
+    channel.dispose();
+    contact.dispose();
+    if (ok == true) await _refresh();
+  }
+
+  Future<void> _deleteOffer(Map<String, dynamic> offer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Delete this offer?'),
+        content: Text("${offer['size']} · ${_price(offer['price'])}"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Go back'),
+          ),
+          FilledButton(
+            style: _primaryButton,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await _requestJson(
+        'shop/offers/${offer['id']}',
+        _headers,
+        const {},
+        'DELETE',
+      );
+      await _refresh();
+    });
+  }
+
+  Future<void> _togglePublish() async {
+    final action = _published ? 'unpublish' : 'publish';
+    await _run(() async {
+      await _requestJson(
+        'shop/products/${_product!['id']}/$action',
+        _headers,
+        const {},
+        'POST',
+      );
+      await _refresh();
+    });
+  }
+
+  Future<void> _deleteProduct() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Delete this product?'),
+        content: const Text(
+          'It will be removed from the catalog. Past requests keep their history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Go back'),
+          ),
+          FilledButton(
+            style: _primaryButton,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await _run(() async {
+      await _requestJson(
+        'shop/products/${_product!['id']}',
+        _headers,
+        const {},
+        'DELETE',
+      );
+    });
+    if (ok && mounted) Navigator.pop(context, true);
+  }
+
+  Widget _chips(
+    List<String> options,
+    String selected,
+    ValueChanged<String> onSelect,
+  ) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final value in options)
+        ChoiceChip(
+          label: Text(
+            value,
+            style: TextStyle(
+              color: selected == value ? Colors.white : _ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          showCheckmark: false,
+          shape: const StadiumBorder(),
+          selectedColor: _ink,
+          side: BorderSide(color: selected == value ? _ink : _line),
+          selected: selected == value,
+          onSelected: (_) => onSelect(value),
+        ),
+    ],
+  );
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    int maxLines = 1,
+    String? helper,
+    TextInputType? keyboard,
+  }) => TextField(
+    controller: controller,
+    enabled: !_busy,
+    maxLines: maxLines,
+    keyboardType: keyboard,
+    autocorrect: false,
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: helper,
+      border: _fieldBorder,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    appBar: _requestBar(_isNew ? 'New product' : 'Edit product'),
+    body: _RequestPageBody(
+      maxWidth: 760,
+      children: [
+        _PageHeading(
+          title: _isNew ? 'Add a product' : 'Edit product',
+          subtitle: _isNew
+              ? 'Create the listing, add a sample offer, then publish it.'
+              : 'Update the listing and its sample offers.',
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null) ...[
+          _RequestNotice(icon: Icons.info_outline, text: _error!),
+          const SizedBox(height: 16),
+        ],
+        _field(_brand, 'Brand'),
+        const SizedBox(height: 16),
+        _field(_name, 'Name'),
+        const SizedBox(height: 20),
+        const Text(
+          'Scent family',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: _ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _chips(
+          ['Floral', 'Fresh', 'Woody', 'Musk'],
+          _family,
+          (v) => setState(() => _family = v),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Occasion',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: _ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _chips(
+          ['Everyday', 'Work / school', 'Evening / event'],
+          _occasion,
+          (v) => setState(() => _occasion = v),
+        ),
+        const SizedBox(height: 20),
+        _field(_description, 'Description', maxLines: 4),
+        const SizedBox(height: 16),
+        _field(_notes, 'Notes (comma separated)'),
+        const SizedBox(height: 16),
+        _photosSection(),
+        const SizedBox(height: 20),
+        FilledButton(
+          style: _primaryButton,
+          onPressed: _busy ? null : _save,
+          child: Text(
+            _busy
+                ? 'Saving…'
+                : _isNew
+                ? 'Create product'
+                : 'Save changes',
+          ),
+        ),
+        if (!_isNew) ...[
+          const SizedBox(height: 28),
+          const Text(
+            'Sample offers',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: _ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_offers.isEmpty)
+            const _RequestNotice(
+              icon: Icons.inbox_outlined,
+              text: 'No offers yet. Add one below.',
+            )
+          else
+            for (final o in _offers)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _RequestSurface(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${o['size']} · ${_price(o['price'])}",
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: _ink,
+                              ),
+                            ),
+                            Text(
+                              '${o['available'] == true ? 'Available' : 'Unavailable'} · ${o['channel'] ?? ''}',
+                              style: const TextStyle(color: _quiet),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit offer',
+                        onPressed: _busy ? null : () => _editOffer(o),
+                        icon: const Icon(Icons.edit_outlined, color: _quiet),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete offer',
+                        onPressed: _busy ? null : () => _deleteOffer(o),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: _accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          const SizedBox(height: 16),
+          _field(_offerSize, 'Offer size (e.g. 2 ml)'),
+          const SizedBox(height: 16),
+          _field(_offerPrice, 'Price (MMK)', keyboard: TextInputType.number),
+          const SizedBox(height: 16),
+          _field(_offerChannel, 'Channel (e.g. Messenger)'),
+          const SizedBox(height: 16),
+          _field(_offerContact, 'Contact link or number'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Available'),
+            value: _offerAvailable,
+            onChanged: _busy
+                ? null
+                : (v) => setState(() => _offerAvailable = v),
+          ),
+          FilledButton(
+            style: _primaryButton,
+            onPressed: _busy ? null : _addOffer,
+            child: const Text('Add offer'),
+          ),
+          const SizedBox(height: 24),
+          if (_published)
+            OutlinedButton(
+              onPressed: _busy ? null : _togglePublish,
+              child: const Text('Unpublish product'),
+            )
+          else
+            FilledButton(
+              style: _primaryButton,
+              onPressed: _busy ? null : _togglePublish,
+              child: const Text('Publish product'),
+            ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _busy ? null : _deleteProduct,
+              style: TextButton.styleFrom(
+                foregroundColor: _accent,
+                padding: EdgeInsets.zero,
+              ),
+              child: const Text('Delete product'),
+            ),
+          ),
+        ],
+      ],
+    ),
   );
 }

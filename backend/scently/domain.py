@@ -225,6 +225,12 @@ def get_request(db, owner_key, request_id):
     ).fetchall()
     result = dict(row)
     result["history"] = [dict(h) for h in history]
+    review = db.execute(
+        """SELECT rating, body, author_name, created_at FROM reviews
+           WHERE request_id = ? AND direction = 'shop_to_requester'""",
+        (request_id,),
+    ).fetchone()
+    result["requester_review"] = dict(review) if review else None
     return result
 
 
@@ -452,9 +458,9 @@ def add_wishlist(db, owner_key, user_id, perfume_id):
     if not isinstance(perfume_id, str):
         raise ApiError(400, "Missing perfume.")
     perfume = db.execute(
-        "SELECT id FROM perfumes WHERE id = ?", (perfume_id,)
+        "SELECT id, published FROM perfumes WHERE id = ?", (perfume_id,)
     ).fetchone()
-    if perfume is None:
+    if perfume is None or not perfume["published"]:
         raise ApiError(404, "Perfume not found.")
     db.execute(
         "INSERT OR IGNORE INTO wishlist_items(owner_key, user_id, perfume_id) VALUES (?, ?, ?)",
@@ -469,3 +475,357 @@ def remove_wishlist(db, owner_key, perfume_id):
         (owner_key, perfume_id),
     )
     return {"perfume_id": perfume_id}
+
+
+# ---- Shop product management (host listing flow) ----
+
+def _owned_perfume(db, shop_id, perfume_id):
+    row = db.execute(
+        """SELECT p.* FROM perfumes p WHERE p.id = ?
+           AND (p.owner_shop_id = ? OR EXISTS (
+             SELECT 1 FROM offers o WHERE o.perfume_id = p.id AND o.shop_id = ?))""",
+        (perfume_id, shop_id, shop_id),
+    ).fetchone()
+    if row is None:
+        raise ApiError(404, "Product not found.")
+    return row
+
+
+def _product_dict(db, row, shop_id):
+    offers = []
+    for o in db.execute(
+        """SELECT * FROM offers WHERE perfume_id = ? AND shop_id = ?
+           ORDER BY rowid""",
+        (row["id"], shop_id),
+    ):
+        offers.append(
+            {
+                "id": o["id"],
+                "shop": o["shop_name"],
+                "size": o["size"],
+                "price": o["price"],
+                "available": bool(o["available"]),
+                "published": bool(o["published"]),
+                "confirmed": o["confirmed"],
+                "channel": o["channel"],
+                "contact": o["contact"],
+            }
+        )
+    import json as _json
+
+    return {
+        "id": row["id"],
+        "brand": row["brand"],
+        "name": row["name"],
+        "family": row["family"],
+        "occasion": row["occasion"],
+        "description": row["description"],
+        "descriptionEn": row["description_en"],
+        "notes": _json.loads(row["notes"] or "[]"),
+        "color": row["color"],
+        "images": _json.loads(row["images"] or "[]"),
+        "published": bool(row["published"]),
+        "owner_shop_id": row["owner_shop_id"],
+        "offers": offers,
+    }
+
+
+def list_shop_products(db, shop_id):
+    rows = db.execute(
+        """SELECT DISTINCT p.* FROM perfumes p
+           WHERE p.owner_shop_id = ? OR EXISTS (
+             SELECT 1 FROM offers o WHERE o.perfume_id = p.id AND o.shop_id = ?)
+           ORDER BY p.rowid DESC""",
+        (shop_id, shop_id),
+    ).fetchall()
+    return [_product_dict(db, row, shop_id) for row in rows]
+
+
+def _validate_product_data(data, partial=False):
+    fields = ("brand", "name", "family", "occasion")
+    for field in fields:
+        if field in data or not partial:
+            value = data.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ApiError(400, f"Missing or invalid field: {field}")
+    for field in ("notes", "images"):
+        if field in data:
+            value = data[field]
+            if not isinstance(value, list) or not all(
+                isinstance(x, str) for x in value
+            ):
+                raise ApiError(400, f"Invalid field: {field}")
+            if len(value) > 20:
+                raise ApiError(400, f"Too many values for: {field}")
+
+
+def create_product(db, shop_id, data):
+    from .catalog import unique_perfume_id
+
+    _validate_product_data(data)
+    try:
+        perfume_id = unique_perfume_id(
+            db, data["brand"], data["name"], data.get("id") or None
+        )
+    except ValueError as error:
+        raise ApiError(400, str(error)) from None
+    import json as _json
+
+    description = data.get("description") or ""
+    db.execute(
+        """INSERT INTO perfumes
+           (id, owner_shop_id, brand, name, family, occasion, description,
+            description_en, notes, color, images, published)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+        (
+            perfume_id,
+            shop_id,
+            data["brand"].strip(),
+            data["name"].strip(),
+            data["family"].strip(),
+            data["occasion"].strip(),
+            description,
+            data.get("description_en") or description,
+            _json.dumps(data.get("notes", []), ensure_ascii=False),
+            data.get("color") or "ffe9e4da",
+            _json.dumps(data.get("images", []), ensure_ascii=False),
+        ),
+    )
+    row = db.execute(
+        "SELECT * FROM perfumes WHERE id = ?", (perfume_id,)
+    ).fetchone()
+    return _product_dict(db, row, shop_id)
+
+
+def update_product(db, shop_id, perfume_id, data):
+    _owned_perfume(db, shop_id, perfume_id)
+    _validate_product_data(data, partial=True)
+    import json as _json
+
+    columns = {
+        "brand": "brand",
+        "name": "name",
+        "family": "family",
+        "occasion": "occasion",
+        "description": "description",
+        "description_cn": "description_en",
+        "description_en": "description_en",
+        "color": "color",
+    }
+    sets, params = [], []
+    for key, column in columns.items():
+        if key in data and isinstance(data[key], str):
+            sets.append(f"{column} = ?")
+            params.append(data[key].strip())
+    for field in ("notes", "images"):
+        if field in data:
+            sets.append(f"{field} = ?")
+            params.append(_json.dumps(data[field], ensure_ascii=False))
+    if sets:
+        db.execute(
+            f"UPDATE perfumes SET {', '.join(sets)}, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            [*params, perfume_id],
+        )
+    row = db.execute(
+        "SELECT * FROM perfumes WHERE id = ?", (perfume_id,)
+    ).fetchone()
+    return _product_dict(db, row, shop_id)
+
+
+def delete_product(db, shop_id, perfume_id):
+    _owned_perfume(db, shop_id, perfume_id)
+    db.execute("DELETE FROM perfumes WHERE id = ?", (perfume_id,))
+
+
+def set_product_published(db, shop_id, perfume_id, published):
+    _owned_perfume(db, shop_id, perfume_id)
+    if published:
+        count = db.execute(
+            "SELECT COUNT(*) FROM offers WHERE perfume_id = ? AND shop_id = ?",
+            (perfume_id, shop_id),
+        ).fetchone()[0]
+        if count < 1:
+            raise ApiError(
+                400, "Add at least one sample offer before publishing."
+            )
+    db.execute(
+        """UPDATE perfumes SET published = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?""",
+        (1 if published else 0, perfume_id),
+    )
+    row = db.execute(
+        "SELECT * FROM perfumes WHERE id = ?", (perfume_id,)
+    ).fetchone()
+    return _product_dict(db, row, shop_id)
+
+
+def create_offer(db, shop_id, perfume_id, data):
+    _owned_perfume(db, shop_id, perfume_id)
+    size = (data.get("size") or "").strip()
+    price = data.get("price")
+    if not size:
+        raise ApiError(400, "Missing or invalid field: size")
+    if type(price) is not int or price <= 0:
+        raise ApiError(400, "Missing or invalid field: price")
+    shop = db.execute(
+        "SELECT name FROM shops WHERE id = ?", (shop_id,)
+    ).fetchone()
+    offer_id = data.get("id") or None
+    if offer_id:
+        if not isinstance(offer_id, str) or db.execute(
+            "SELECT 1 FROM offers WHERE id = ?", (offer_id,)
+        ).fetchone():
+            raise ApiError(400, "Invalid or duplicate offer id.")
+    else:
+        from .catalog import slugify
+
+        base = slugify(f"{perfume_id}-{size}")
+        offer_id = f"{base}-{secrets.token_hex(3)}"
+        while db.execute(
+            "SELECT 1 FROM offers WHERE id = ?", (offer_id,)
+        ).fetchone():
+            offer_id = f"{base}-{secrets.token_hex(3)}"
+    db.execute(
+        """INSERT INTO offers
+           (id, perfume_id, shop_id, shop_name, size, price, available,
+            published, confirmed, channel, contact)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)""",
+        (
+            offer_id,
+            perfume_id,
+            shop_id,
+            shop["name"],
+            size,
+            price,
+            1 if data.get("available", True) else 0,
+            data.get("confirmed") or "",
+            data.get("channel") or "",
+            data.get("contact") or "",
+        ),
+    )
+    row = db.execute(
+        "SELECT * FROM perfumes WHERE id = ?", (perfume_id,)
+    ).fetchone()
+    return _product_dict(db, row, shop_id)
+
+
+def _owned_offer(db, shop_id, offer_id):
+    row = db.execute(
+        "SELECT * FROM offers WHERE id = ? AND shop_id = ?",
+        (offer_id, shop_id),
+    ).fetchone()
+    if row is None:
+        raise ApiError(404, "Offer not found.")
+    return row
+
+
+def update_offer(db, shop_id, offer_id, data):
+    _owned_offer(db, shop_id, offer_id)
+    sets, params = [], []
+    if "size" in data:
+        if not isinstance(data["size"], str) or not data["size"].strip():
+            raise ApiError(400, "Missing or invalid field: size")
+        sets.append("size = ?")
+        params.append(data["size"].strip())
+    if "price" in data:
+        if type(data["price"]) is not int or data["price"] <= 0:
+            raise ApiError(400, "Missing or invalid field: price")
+        sets.append("price = ?")
+        params.append(data["price"])
+    for field in ("channel", "contact", "confirmed"):
+        if field in data and isinstance(data[field], str):
+            sets.append(f"{field} = ?")
+            params.append(data[field])
+    if "available" in data:
+        sets.append("available = ?")
+        params.append(1 if data["available"] else 0)
+    if "published" in data:
+        sets.append("published = ?")
+        params.append(1 if data["published"] else 0)
+    if sets:
+        db.execute(
+            f"UPDATE offers SET {', '.join(sets)}, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            [*params, offer_id],
+        )
+    perfume_id = db.execute(
+        "SELECT perfume_id FROM offers WHERE id = ?", (offer_id,)
+    ).fetchone()[0]
+    row = db.execute(
+        "SELECT * FROM perfumes WHERE id = ?", (perfume_id,)
+    ).fetchone()
+    return _product_dict(db, row, shop_id)
+
+
+def delete_offer(db, shop_id, offer_id):
+    _owned_offer(db, shop_id, offer_id)
+    db.execute("DELETE FROM offers WHERE id = ?", (offer_id,))
+
+
+def create_requester_review(db, shop_id, data):
+    """Shop reviews the customer who requested (Airbnb two-way reviews)."""
+    request_id = data.get("request_id")
+    rating = data.get("rating")
+    body = (data.get("body") or "").strip()
+    if not isinstance(request_id, str) or type(rating) is not int or not 1 <= rating <= 5:
+        raise ApiError(400, "Choose a rating from 1 to 5.")
+    if len(body) > 1000:
+        raise ApiError(400, "Review is too long.")
+    request = db.execute(
+        "SELECT * FROM sample_requests WHERE id = ? AND shop_id = ?",
+        (request_id, shop_id),
+    ).fetchone()
+    if request is None:
+        raise ApiError(404, "Request not found for this shop.")
+    if request["status"] != "completed":
+        raise ApiError(
+            409, "You can review the requester after the request is completed."
+        )
+    if not request["perfume_id"]:
+        raise ApiError(409, "This perfume is no longer available.")
+    shop = db.execute(
+        "SELECT name FROM shops WHERE id = ?", (shop_id,)
+    ).fetchone()
+    existing = db.execute(
+        "SELECT id FROM reviews WHERE request_id = ? AND direction = 'shop_to_requester'",
+        (request_id,),
+    ).fetchone()
+    if existing:
+        db.execute(
+            """UPDATE reviews SET rating = ?, body = ?,
+               updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+            (rating, body, existing[0]),
+        )
+    else:
+        db.execute(
+            """INSERT INTO reviews
+               (perfume_id, user_id, owner_key, author_name, rating, body,
+                direction, request_id, shop_id)
+               VALUES (?, NULL, ?, ?, ?, ?, 'shop_to_requester', ?, ?)""",
+            (
+                request["perfume_id"],
+                f"shop:{shop_id}",
+                shop["name"],
+                rating,
+                body,
+                request_id,
+                shop_id,
+            ),
+        )
+    row = db.execute(
+        """SELECT rating, body, author_name, created_at FROM reviews
+           WHERE request_id = ? AND direction = 'shop_to_requester'""",
+        (request_id,),
+    ).fetchone()
+    return dict(row)
+
+
+def list_requester_reviews(db, owner_key):
+    rows = db.execute(
+        """SELECT rating, body, author_name, created_at, perfume_id, request_id
+           FROM reviews WHERE direction = 'shop_to_requester' AND owner_key = ?
+           ORDER BY rowid DESC""",
+        (owner_key,),
+    ).fetchall()
+    return [dict(row) for row in rows]

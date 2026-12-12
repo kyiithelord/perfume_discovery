@@ -32,10 +32,12 @@ CREATE TABLE IF NOT EXISTS shops (
     name TEXT NOT NULL UNIQUE,
     channel TEXT NOT NULL DEFAULT '',
     contact TEXT NOT NULL DEFAULT '',
+    verified INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS perfumes (
     id TEXT PRIMARY KEY,
+    owner_shop_id INTEGER REFERENCES shops(id) ON DELETE SET NULL,
     brand TEXT NOT NULL,
     name TEXT NOT NULL,
     family TEXT NOT NULL,
@@ -61,6 +63,7 @@ CREATE TABLE IF NOT EXISTS offers (
     confirmed TEXT NOT NULL DEFAULT '',
     channel TEXT NOT NULL DEFAULT '',
     contact TEXT NOT NULL DEFAULT '',
+    stock INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (perfume_id, shop_name, size)
@@ -101,6 +104,10 @@ CREATE TABLE IF NOT EXISTS reviews (
     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
     title TEXT NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
+    direction TEXT NOT NULL DEFAULT 'customer_to_perfume'
+        CHECK (direction IN ('customer_to_perfume', 'shop_to_requester')),
+    request_id TEXT REFERENCES sample_requests(id) ON DELETE CASCADE,
+    shop_id INTEGER REFERENCES shops(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (owner_key, perfume_id)
@@ -166,6 +173,44 @@ def init_db(db):
             "ALTER TABLE users ADD COLUMN shop_id INTEGER "
             "REFERENCES shops(id) ON DELETE SET NULL"
         )
+        db.commit()
+    if "perfumes" in _tables(db) and "owner_shop_id" not in _columns(
+        db, "perfumes"
+    ):
+        db.execute(
+            "ALTER TABLE perfumes ADD COLUMN owner_shop_id INTEGER "
+            "REFERENCES shops(id) ON DELETE SET NULL"
+        )
+        db.commit()
+    if "reviews" in _tables(db):
+        cols = _columns(db, "reviews")
+        if "direction" not in cols:
+            db.execute(
+                "ALTER TABLE reviews ADD COLUMN direction TEXT NOT NULL "
+                "DEFAULT 'customer_to_perfume'"
+            )
+        if "request_id" not in cols:
+            db.execute(
+                "ALTER TABLE reviews ADD COLUMN request_id TEXT "
+                "REFERENCES sample_requests(id) ON DELETE CASCADE"
+            )
+        if "shop_id" not in cols:
+            db.execute(
+                "ALTER TABLE reviews ADD COLUMN shop_id INTEGER "
+                "REFERENCES shops(id) ON DELETE SET NULL"
+            )
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_request "
+            "ON reviews(request_id) WHERE request_id IS NOT NULL"
+        )
+        db.commit()
+    if "shops" in _tables(db) and "verified" not in _columns(db, "shops"):
+        db.execute(
+            "ALTER TABLE shops ADD COLUMN verified INTEGER NOT NULL DEFAULT 0"
+        )
+        db.commit()
+    if "offers" in _tables(db) and "stock" not in _columns(db, "offers"):
+        db.execute("ALTER TABLE offers ADD COLUMN stock INTEGER")
         db.commit()
     if "legacy_perfumes" in _tables(db):
         _migrate_legacy(db)

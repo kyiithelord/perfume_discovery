@@ -6,7 +6,65 @@ offers (or an {items,total,...} envelope when search params are used).
 """
 
 import json
+import re
+import secrets
 from pathlib import Path
+
+
+def slugify(text):
+    slug = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return slug[:40] or "item"
+
+
+def unique_perfume_id(db, brand, name, requested=None):
+    if requested:
+        if not isinstance(requested, str) or not re.fullmatch(
+            r"[a-z0-9][a-z0-9-]*", requested
+        ):
+            raise ValueError("Invalid perfume id.")
+        exists = db.execute(
+            "SELECT 1 FROM perfumes WHERE id = ?", (requested,)
+        ).fetchone()
+        if exists:
+            raise ValueError("A perfume with this id already exists.")
+        return requested
+    base = slugify(f"{brand}-{name}")
+    candidate = base
+    while db.execute(
+        "SELECT 1 FROM perfumes WHERE id = ?", (candidate,)
+    ).fetchone():
+        candidate = f"{base}-{secrets.token_hex(3)}"
+    return candidate
+
+
+def validate_perfume(p, require_id=True):
+    if not isinstance(p, dict):
+        raise ValueError("Expected perfume objects")
+    fields = ("name", "brand", "family", "occasion")
+    if require_id:
+        fields = ("id",) + fields
+    for field in fields:
+        if not isinstance(p.get(field), str) or not p[field].strip():
+            raise ValueError(f"Missing or invalid perfume field: {field}")
+    for field in ("notes", "images"):
+        value = p.get(field, [])
+        if not isinstance(value, list) or not all(
+            isinstance(x, str) for x in value
+        ):
+            raise ValueError(f"Invalid perfume field: {field}")
+    offer_ids = set()
+    for offer in p.get("offers", []):
+        if not isinstance(offer, dict):
+            raise ValueError("Expected offer objects")
+        for field in ("id", "shop", "size"):
+            if not isinstance(offer.get(field), str) or not offer[field].strip():
+                raise ValueError(f"Missing or invalid offer field: {field}")
+        if offer["id"] in offer_ids or type(offer.get("price")) is not int or offer["price"] <= 0:
+            raise ValueError(f"Duplicate offer or invalid price: {offer['id']}")
+        stock = offer.get("stock")
+        if stock is not None and (type(stock) is not int or stock < 0):
+            raise ValueError(f"Invalid stock for offer: {offer['id']}")
+        offer_ids.add(offer["id"])
 
 
 def validate_items(items):
@@ -14,30 +72,10 @@ def validate_items(items):
         raise ValueError("Expected an array of perfumes")
     ids = set()
     for p in items:
-        if not isinstance(p, dict):
-            raise ValueError("Expected perfume objects")
-        for field in ("id", "name", "brand", "family", "occasion"):
-            if not isinstance(p.get(field), str) or not p[field].strip():
-                raise ValueError(f"Missing or invalid perfume field: {field}")
+        validate_perfume(p)
         if p["id"] in ids:
             raise ValueError(f"Duplicate perfume: {p['id']}")
         ids.add(p["id"])
-        for field in ("notes", "images"):
-            value = p.get(field, [])
-            if not isinstance(value, list) or not all(
-                isinstance(x, str) for x in value
-            ):
-                raise ValueError(f"Invalid perfume field: {field}")
-        offer_ids = set()
-        for offer in p.get("offers", []):
-            if not isinstance(offer, dict):
-                raise ValueError("Expected offer objects")
-            for field in ("id", "shop", "size"):
-                if not isinstance(offer.get(field), str) or not offer[field].strip():
-                    raise ValueError(f"Missing or invalid offer field: {field}")
-            if offer["id"] in offer_ids or type(offer.get("price")) is not int or offer["price"] <= 0:
-                raise ValueError(f"Duplicate offer or invalid price: {offer['id']}")
-            offer_ids.add(offer["id"])
 
 
 def _shop_id(db, offer):
@@ -60,19 +98,23 @@ def import_items(db, items):
     """Full-sync import into normalized tables. Caller owns the transaction."""
     validate_items(items)
     ids = [p["id"] for p in items]
+    # Full-sync only admin-managed rows; shop-created products survive import.
     if ids:
         placeholders = ",".join("?" * len(ids))
-        db.execute(f"DELETE FROM perfumes WHERE id NOT IN ({placeholders})", ids)
+        db.execute(
+            f"DELETE FROM perfumes WHERE owner_shop_id IS NULL AND id NOT IN ({placeholders})",
+            ids,
+        )
     else:
-        db.execute("DELETE FROM perfumes")
+        db.execute("DELETE FROM perfumes WHERE owner_shop_id IS NULL")
     for p in items:
         description = p.get("description") or ""
         description_en = p.get("descriptionEn") or description
         db.execute(
             """INSERT INTO perfumes
-               (id, brand, name, family, occasion, description, description_en,
-                notes, color, images, published)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               (id, owner_shop_id, brand, name, family, occasion, description,
+                description_en, notes, color, images, published)
+               VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  brand = excluded.brand, name = excluded.name,
                  family = excluded.family, occasion = excluded.occasion,
@@ -100,8 +142,8 @@ def import_items(db, items):
             db.execute(
                 """INSERT INTO offers
                    (id, perfume_id, shop_id, shop_name, size, price, available,
-                    published, confirmed, channel, contact)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    published, confirmed, channel, contact, stock)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     offer["id"],
                     p["id"],

@@ -59,7 +59,12 @@ class Perfume {
       descriptionEn = j['descriptionEn'] ?? j['description'] ?? '',
       notes = List<String>.from(j['notes'] ?? []),
       offers = (j['offers'] as List? ?? []).map((x) => Offer(x)).toList(),
-      images = List<String>.from(j['images'] ?? []),
+      images = [
+        for (final img in List<String>.from(j['images'] ?? []))
+          img.startsWith('/') && apiBase.isNotEmpty
+              ? '${apiBase.replaceFirst(RegExp(r'/+$'), '')}$img'
+              : img,
+      ],
       color = Color(int.parse(j['color'] ?? 'ffe9e4da', radix: 16));
   List<Offer> get visible => offers.where((o) => o.published).toList();
   bool affordable(int amount) =>
@@ -393,7 +398,51 @@ class _ScentlyState extends State<Scently> {
   /// Switch to another perfume at the current place (detail → detail).
   void openReplacement(Perfume p) =>
       navKey.currentState!.pushReplacement(_detailRoute(p));
+  void _apiRequired() => showDialog<void>(
+    context: navKey.currentContext!,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Colors.white,
+      title: const Text('Server not connected'),
+      content: const Text(
+        'Start the backend, then restart the app with:\n\n'
+        'flutter run -d chrome --web-port=8080 '
+        '--dart-define=SCENTLY_API_URL=http://127.0.0.1:8787\n\n'
+        'Backend: ./scripts/dev.sh',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
+  void _openMyRequests() {
+    if (apiBase.isEmpty) {
+      _apiRequired();
+      return;
+    }
+    navKey.currentState!.push(
+      MaterialPageRoute(builder: (_) => const SampleRequestsPage()),
+    );
+  }
+
+  void _openShopDashboard() {
+    if (apiBase.isEmpty) {
+      _apiRequired();
+      return;
+    }
+    navKey.currentState!.push(
+      MaterialPageRoute(builder: (_) => const ShopDashboardPage()),
+    );
+  }
+
   Future<void> openAuth() async {
+    if (apiBase.isEmpty) {
+      _apiRequired();
+      return;
+    }
     final ok = await navKey.currentState!.push<bool>(
       MaterialPageRoute(builder: (_) => const AuthPage()),
     );
@@ -677,7 +726,7 @@ class _ScentlyState extends State<Scently> {
               ),
             ),
             const PopupMenuDivider(),
-            if (apiBase.isNotEmpty && accountUser == null)
+            if (accountUser == null)
               const PopupMenuItem(
                 value: 'login',
                 child: Text(
@@ -685,7 +734,7 @@ class _ScentlyState extends State<Scently> {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-            if (apiBase.isNotEmpty && accountUser != null)
+            if (accountUser != null)
               const PopupMenuItem(value: 'logout', child: Text('Log out')),
             const PopupMenuItem(value: 'saved', child: Text('Saved scents')),
             const PopupMenuItem(value: 'about', child: Text('About')),
@@ -2270,36 +2319,30 @@ class _ScentlyState extends State<Scently> {
         ),
         const SizedBox(height: 8),
         const Divider(height: 1, thickness: 1, color: softBorder),
-        if (apiBase.isNotEmpty)
-          _accountRow(
-            Icons.receipt_long_outlined,
-            'My sample requests',
-            'Track your sample requests',
-            () => navKey.currentState!.push(
-              MaterialPageRoute(builder: (_) => const SampleRequestsPage()),
-            ),
-          ),
-        if (apiBase.isNotEmpty && accountUser == null)
+        _accountRow(
+          Icons.receipt_long_outlined,
+          'My sample requests',
+          'Track your sample requests',
+          _openMyRequests,
+        ),
+        if (accountUser == null)
           _accountRow(
             Icons.person_outline_rounded,
             'Log in / Sign up',
             'Sync across devices',
             openAuth,
           ),
-        if (apiBase.isNotEmpty && accountUser != null)
+        if (accountUser != null)
           _accountRow(Icons.logout_rounded, 'Log out', displayEmail, () async {
             await clearAuth();
             if (mounted) setState(() => accountUser = null);
           }),
-        if (apiBase.isNotEmpty)
-          _accountRow(
-            Icons.storefront_outlined,
-            'Shop dashboard',
-            'Manage sample requests for your shop',
-            () => navKey.currentState!.push(
-              MaterialPageRoute(builder: (_) => const ShopDashboardPage()),
-            ),
-          ),
+        _accountRow(
+          Icons.storefront_outlined,
+          'Shop dashboard',
+          'Manage sample requests for your shop',
+          _openShopDashboard,
+        ),
         _accountRow(
           Icons.settings_outlined,
           'Admin demo',
@@ -3069,7 +3112,7 @@ class _DetailState extends State<Detail> {
   @override
   Widget build(BuildContext context) {
     final p = widget.p;
-    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final desktop = MediaQuery.sizeOf(context).width >= 1100;
     final avail = p.visible.where((o) => o.available).toList()
       ..sort((a, b) => a.price.compareTo(b.price));
     final cheapestOffer = avail.isEmpty ? null : avail.first;
@@ -3167,8 +3210,14 @@ class _DetailState extends State<Detail> {
             ),
           ),
         );
-    Widget mobileCarousel() => AspectRatio(
-      aspectRatio: 1,
+    // Cap the carousel height on tablets so the photo doesn't eat the
+    // whole screen (width-based square would be ~1000px tall there).
+    final carouselHeight = (MediaQuery.sizeOf(context).width * 0.92).clamp(
+      280.0,
+      560.0,
+    );
+    Widget mobileCarousel() => SizedBox(
+      height: carouselHeight,
       child: Stack(
         fit: StackFit.expand,
         children: [
