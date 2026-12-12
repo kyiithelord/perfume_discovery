@@ -1,0 +1,103 @@
+[
+  {
+    "id": "pear",
+    "brand": "JO MALONE LONDON",
+    "name": "English Pear & Freesia",
+    "family": "Floral",
+    "occasion": "Everyday",
+    "description": "Fresh pear and soft freesia make a gentle, clean everyday scent.",
+    "notes": [
+      "Pear",
+      "Freesia",
+      "Patchouli"
+    ],
+    "images": [
+      "assets/images/perfume-test-1.png",
+      "assets/images/perfume-test-2.png"
+    ],
+    "offers": [
+      {
+        "id": "demo-pear-2ml",
+        "shop": "Demo Sample Shop",
+        "size": "2 ml",
+        "price": 12000,
+        "available": true
+      }
+    ]
+  },
+  {
+    "id": "fig",
+    "brand": "DIPTYQUE",
+    "name": "Philosykos",
+    "family": "Woody",
+    "occasion": "Everyday",
+    "notes": [
+      "Fig",
+      "Green leaves",
+      "Wood"
+    ],
+    "images": [
+      "assets/images/fig-editorial.png"
+    ]
+  },
+  {
+    "id": "morning",
+    "brand": "MAISON MARGIELA",
+    "name": "Lazy Sunday Morning",
+    "family": "Musk",
+    "occasion": "Work / school",
+    "notes": [
+      "Lily",
+      "Iris",
+      "White musk"
+    ],
+    "images": [
+      "assets/images/morning-editorial.png"
+    ]
+  },
+  {
+    "id": "santal",
+    "brand": "LE LABO",
+    "name": "Santal 33",
+    "family": "Woody",
+    "occasion": "Evening / event",
+    "notes": [
+      "Sandalwood",
+      "Cardamom",
+      "Leather"
+    ],
+    "images": [
+      "assets/images/santal-editorial.png"
+    ]
+  },
+  {
+    "id": "chance",
+    "brand": "CHANEL",
+    "name": "Chance Eau Tendre",
+    "family": "Floral",
+    "occasion": "Everyday",
+    "notes": [
+      "Grapefruit",
+      "Jasmine",
+      "Musk"
+    ],
+    "images": [
+      "assets/images/chance-editorial.png"
+    ]
+  },
+  {
+    "id": "afrique",
+    "brand": "BYREDO",
+    "name": "Bal d’Afrique",
+    "family": "Fresh",
+    "occasion": "Evening / event",
+    "notes": [
+      "Bergamot",
+      "Violet",
+      "Vetiver"
+    ],
+    "images": [
+      "assets/images/afrique-editorial.png"
+    ]
+  }
+]

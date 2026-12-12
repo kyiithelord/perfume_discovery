@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:perfume_discovery/main.dart';
 import 'package:perfume_discovery/admin_page.dart';
+import 'package:perfume_discovery/sample_requests.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> pumpAt(WidgetTester tester, Size size) async {
@@ -177,6 +178,24 @@ void main() {
     await tester.tap(find.text('Start the quiz'));
     await tester.pumpAndSettle();
     expect(find.text(defaultQuestionsEn.first), findsOneWidget);
+  });
+
+  testWidgets('shop sign-in offers key and account registration modes', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: ShopDashboardPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('Access key'), findsOneWidget);
+    await tester.tap(find.text('Shop account'));
+    await tester.pumpAndSettle();
+    expect(find.text('New shop? Create a shop account'), findsOneWidget);
+    await tester.tap(find.text('New shop? Create a shop account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop name'), findsOneWidget);
+    expect(find.text('Create shop account'), findsOneWidget);
   });
 
   testWidgets('admin can add, edit and delete a category', (

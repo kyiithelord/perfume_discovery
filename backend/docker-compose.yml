@@ -1,0 +1,25 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      # Set a real secret in production (e.g. in a .env file next to this
+      # compose file). Tokens are signed with it.
+      SCENTLY_SECRET: ${SCENTLY_SECRET:-change-me-in-production}
+      SCENTLY_ORIGIN: ${SCENTLY_ORIGIN:-http://localhost:8080}
+      SCENTLY_DB: /data/scently.sqlite3
+    volumes:
+      - scently-data:/data
+    healthcheck:
+      test:
+        - "CMD"
+        - "python3"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health')"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  scently-data:
