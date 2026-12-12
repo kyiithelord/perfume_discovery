@@ -180,6 +180,26 @@ void main() {
     expect(find.text(defaultQuestionsEn.first), findsOneWidget);
   });
 
+  testWidgets('account rows are visible without API and explain setup', (
+    WidgetTester tester,
+  ) async {
+    await pumpAt(tester, desktop);
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+    // Rows are discoverable even before login / without a server.
+    expect(find.text('My sample requests'), findsOneWidget);
+    expect(find.text('Log in / Sign up'), findsOneWidget);
+    expect(find.text('Shop dashboard'), findsOneWidget);
+    await tester.tap(find.text('Shop dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Server not connected'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop dashboard'), findsOneWidget);
+  });
+
   testWidgets('shop sign-in offers key and account registration modes', (
     WidgetTester tester,
   ) async {
@@ -196,6 +216,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Shop name'), findsOneWidget);
     expect(find.text('Create shop account'), findsOneWidget);
+  });
+
+  testWidgets('shop product page has a photo upload field', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: ShopProductPage(sessionKey: 'a' * 64)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Upload photo'), findsOneWidget);
+    expect(find.text('Create product'), findsOneWidget);
+  });
+
+  testWidgets('tablet detail uses the app layout without overflow', (
+    WidgetTester tester,
+  ) async {
+    await pumpAt(tester, const Size(820, 1180));
+    expect(find.text('Search fragrances'), findsOneWidget);
+    await tester.tap(find.text('Philosykos').first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(PageView), findsOneWidget);
+    expect(find.text('Save scent'), findsOneWidget);
   });
 
   testWidgets('admin can add, edit and delete a category', (

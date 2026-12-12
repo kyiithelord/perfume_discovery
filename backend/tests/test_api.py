@@ -42,6 +42,7 @@ class ApiTestCase(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.db_path = str(Path(cls.tmp.name) / "test.sqlite3")
+        os.environ["SCENTLY_UPLOAD_DIR"] = str(Path(cls.tmp.name) / "uploads")
         with closing(connect(cls.db_path)) as db, db:
             init_db(db)
             catalog.import_catalog(db, BACKEND / "demo_catalog.json")
@@ -335,6 +336,204 @@ class ApiTestCase(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_shop_product_upload_publish_and_requester_review(self):
+        device = "9" * 64
+        device_h = {"Authorization": f"Bearer {device}"}
+        status, reg = self.req(
+            "POST", "/shop/register",
+            {
+                "shop_name": "Upload Shop",
+                "name": "Owner",
+                "email": "upload@example.com",
+                "password": "password123",
+            },
+        )
+        self.assertEqual(status, 201, reg)
+        shop_h = {"Authorization": f"Bearer {reg['token']}"}
+        # Create a draft product from the shop UI flow.
+        status, prod = self.req(
+            "POST", "/shop/products",
+            {
+                "brand": "TEST BRAND",
+                "name": "Upload Pear",
+                "family": "Floral",
+                "occasion": "Everyday",
+                "description": "A test scent.",
+                "notes": ["Pear"],
+                "images": ["assets/images/perfume-test-1.png"],
+            },
+            shop_h,
+        )
+        self.assertEqual(status, 201, prod)
+        pid = prod["id"]
+        self.assertFalse(prod["published"])
+        # Draft is hidden from the public catalog and cannot be wishlisted.
+        status, listing = self.req("GET", "/catalog")
+        self.assertNotIn(pid, [p["id"] for p in listing])
+        status, _ = self.req(
+            "POST", "/wishlist", {"perfume_id": pid}, device_h
+        )
+        self.assertEqual(status, 404)
+        # Cannot publish without an offer.
+        status, _ = self.req("POST", f"/shop/products/{pid}/publish", {}, shop_h)
+        self.assertEqual(status, 400)
+        # Add an offer, then publish.
+        status, prod = self.req(
+            "POST", f"/shop/products/{pid}/offers",
+            {
+                "size": "2 ml",
+                "price": 15000,
+                "channel": "Messenger",
+                "contact": "https://m.me/upload",
+                "available": True,
+            },
+            shop_h,
+        )
+        self.assertEqual(status, 201, prod)
+        offer_id = prod["offers"][0]["id"]
+        self.assertEqual(prod["offers"][0]["shop"], "Upload Shop")
+        status, prod = self.req(
+            "POST", f"/shop/products/{pid}/publish", {}, shop_h
+        )
+        self.assertEqual(status, 200, prod)
+        self.assertTrue(prod["published"])
+        status, listing = self.req("GET", f"/catalog?q=Upload")
+        self.assertEqual(listing["total"], 1)
+        # Customer requests the new product, shop confirms + completes.
+        status, created = self.req(
+            "POST", "/requests",
+            {
+                "perfume": pid,
+                "offer": offer_id,
+                "nonce": "8" * 32,
+                "contact": "cust@example.com",
+                "price": 15000,
+            },
+            device_h,
+        )
+        self.assertEqual(status, 201, created)
+        rid = created["id"]
+        status, _ = self.req(
+            "POST", "/shop/requests",
+            {"id": rid, "status": "confirmed"},
+            shop_h,
+        )
+        self.assertEqual(status, 200)
+        status, _ = self.req(
+            "POST", f"/shop/requests/{rid}/review",
+            {"rating": 5, "body": "Early!"},
+            shop_h,
+        )
+        self.assertEqual(status, 409)  # not completed yet
+        status, _ = self.req(
+            "POST", "/shop/requests",
+            {"id": rid, "status": "completed"},
+            shop_h,
+        )
+        self.assertEqual(status, 200)
+        # Shop reviews the requester; customer sees it in request detail.
+        status, review = self.req(
+            "POST", f"/shop/requests/{rid}/review",
+            {"rating": 5, "body": "Great customer"},
+            shop_h,
+        )
+        self.assertEqual(status, 201, review)
+        self.assertEqual(review["author_name"], "Upload Shop")
+        status, detail = self.req("GET", f"/requests/{rid}", headers=device_h)
+        self.assertEqual(status, 200, detail)
+        self.assertEqual(detail["requester_review"]["rating"], 5)
+        # Customer can now review the perfume.
+        status, _ = self.req(
+            "POST", "/reviews",
+            {"perfume_id": pid, "rating": 5, "body": "Nice"},
+            device_h,
+        )
+        self.assertEqual(status, 201)
+        # Edit offer price, then unpublish hides it again.
+        status, prod = self.req(
+            "PATCH", f"/shop/offers/{offer_id}", {"price": 17000}, shop_h
+        )
+        self.assertEqual(status, 200, prod)
+        self.assertEqual(prod["offers"][0]["price"], 17000)
+        status, prod = self.req(
+            "POST", f"/shop/products/{pid}/unpublish", {}, shop_h
+        )
+        self.assertEqual(status, 200, prod)
+        self.assertFalse(prod["published"])
+        status, listing = self.req("GET", "/catalog")
+        self.assertNotIn(pid, [p["id"] for p in listing])
+        # Other shops/customers cannot manage this product.
+        status, _ = self.req(
+            "PATCH", f"/shop/products/{pid}", {"name": "Hijacked"},
+            {"Authorization": f"Bearer {self.shop_key}"},
+        )
+        self.assertEqual(status, 404)
+
+
+    def test_shop_photo_upload_and_serve(self):
+        status, reg = self.req(
+            "POST", "/shop/register",
+            {
+                "shop_name": "Photo Shop",
+                "name": "Photo Owner",
+                "email": "photo-shop@example.com",
+                "password": "password123",
+            },
+        )
+        self.assertEqual(status, 201, reg)
+        headers = {"Authorization": f"Bearer {reg['token']}"}
+
+        def upload(data, content_type="image/png", hdrs=None):
+            boundary = "----ScentlyTestBoundary1234"
+            body = (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="photo"; filename="x.png"\r\n'
+                f"Content-Type: {content_type}\r\n\r\n"
+            ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request(
+                "POST", "/shop/photos", body=body,
+                headers={
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                    **(hdrs if hdrs is not None else headers),
+                },
+            )
+            resp = conn.getresponse()
+            raw = resp.read().decode(errors="ignore")
+            conn.close()
+            return resp.status, (json.loads(raw) if raw else None)
+
+        png = b"\x89PNG\r\n\x1a\nfake-image-bytes"
+        status, body = upload(png)
+        self.assertEqual(status, 201, body)
+        self.assertRegex(body["url"], r"^/uploads/[a-f0-9]{32}\.png$")
+        # Public fetch serves the exact bytes.
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", body["url"])
+        resp = conn.getresponse()
+        fetched = resp.read()
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(fetched, png)
+        # Wrong type rejected, unauthenticated rejected.
+        status, _ = upload(b"hello", content_type="text/plain")
+        self.assertEqual(status, 415)
+        status, _ = upload(png, hdrs={})
+        self.assertEqual(status, 401)
+        # Traversal / unknown files are 404.
+        status, _ = self.req("GET", "/uploads/../server.py")
+        self.assertEqual(status, 404)
+
+    def test_z_rate_limit_auth_attempts(self):
+        statuses = []
+        for _ in range(35):
+            status, _ = self.req(
+                "POST", "/auth/login",
+                {"email": "ghost@example.com", "password": "wrong-password-123"},
+            )
+            statuses.append(status)
+        self.assertIn(429, statuses)
+
     def test_no_auth_rejected(self):
         status, _ = self.req("GET", "/requests")
         self.assertEqual(status, 401)
@@ -453,6 +652,150 @@ class LegacyMigrationTest(unittest.TestCase):
                 shop_view = domain.shop_requests(db, shop_id, None)
                 self.assertEqual(shop_view["shop"], "Demo Sample Shop")
                 self.assertEqual(len(shop_view["requests"]), 1)
+
+
+OLD_V2_SCHEMA = """
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'customer',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE shops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    channel TEXT NOT NULL DEFAULT '',
+    contact TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE perfumes (
+    id TEXT PRIMARY KEY, brand TEXT NOT NULL, name TEXT NOT NULL,
+    family TEXT NOT NULL, occasion TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '', description_en TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT 'ffe9e4da',
+    images TEXT NOT NULL DEFAULT '[]', published INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE offers (
+    id TEXT PRIMARY KEY,
+    perfume_id TEXT NOT NULL REFERENCES perfumes(id) ON DELETE CASCADE,
+    shop_id INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+    shop_name TEXT NOT NULL, size TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK (price > 0),
+    available INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 1,
+    confirmed TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '',
+    contact TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (perfume_id, shop_name, size)
+);
+CREATE TABLE sample_requests (
+    id TEXT PRIMARY KEY, owner_key TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    nonce TEXT NOT NULL,
+    perfume_id TEXT REFERENCES perfumes(id) ON DELETE SET NULL,
+    offer_id TEXT REFERENCES offers(id) ON DELETE SET NULL,
+    perfume_name TEXT NOT NULL,
+    shop_id INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+    shop_name TEXT NOT NULL, size TEXT NOT NULL, price INTEGER NOT NULL,
+    contact TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (owner_key, nonce)
+);
+CREATE TABLE request_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL REFERENCES sample_requests(id) ON DELETE CASCADE,
+    from_status TEXT, to_status TEXT NOT NULL, actor TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfume_id TEXT NOT NULL REFERENCES perfumes(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    owner_key TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT 'Guest',
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (owner_key, perfume_id)
+);
+CREATE TABLE wishlist_items (
+    owner_key TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    perfume_id TEXT NOT NULL REFERENCES perfumes(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (owner_key, perfume_id)
+);
+CREATE TABLE shop_access (
+    shop_id INTEGER PRIMARY KEY REFERENCES shops(id) ON DELETE CASCADE,
+    key_hash TEXT NOT NULL UNIQUE
+);
+"""
+
+
+class PreviousV2MigrationTest(unittest.TestCase):
+    """Regression: starting the server on a DB created by the previous
+    v2 schema (no users.shop_id / perfumes.owner_shop_id / reviews
+    .direction|request_id|shop_id columns) must migrate, not crash."""
+
+    def test_previous_v2_database_migrates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "old_v2.sqlite3")
+            with closing(connect(path)) as db, db:
+                db.executescript(OLD_V2_SCHEMA)
+                db.execute("INSERT INTO shops(name) VALUES ('Demo Sample Shop')")
+                shop_id = db.execute("SELECT id FROM shops").fetchone()[0]
+                db.execute(
+                    """INSERT INTO perfumes
+                       (id, brand, name, family, occasion, description,
+                        description_en, notes, color, images, published)
+                       VALUES ('pear', 'JO MALONE LONDON',
+                               'English Pear & Freesia', 'Floral', 'Everyday',
+                               'Fresh pear', 'Fresh pear', '["Pear"]',
+                               'ffe3e6d9', '["assets/images/perfume-test-1.png"]', 1)"""
+                )
+                db.execute(
+                    """INSERT INTO offers
+                       (id, perfume_id, shop_id, shop_name, size, price, available)
+                       VALUES ('demo-pear-2ml', 'pear', ?, 'Demo Sample Shop',
+                               '2 ml', 12000, 1)""",
+                    (shop_id,),
+                )
+                db.execute(
+                    """INSERT INTO sample_requests
+                       (id, owner_key, nonce, perfume_id, offer_id,
+                        perfume_name, shop_id, shop_name, size, price, contact, status)
+                       VALUES ('req1', 'device:abc', 'f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5',
+                               'pear', 'demo-pear-2ml', 'English Pear & Freesia',
+                               ?, 'Demo Sample Shop', '2 ml', 12000, 'x@example.com', 'confirmed')""",
+                    (shop_id,),
+                )
+                db.execute(
+                    """INSERT INTO reviews(perfume_id, owner_key, rating, body)
+                       VALUES ('pear', 'device:abc', 5, 'Lovely')"""
+                )
+                db.commit()
+                init_db(db)
+                cols = [r[1] for r in db.execute("PRAGMA table_info(reviews)")]
+                self.assertIn("request_id", cols)
+                self.assertIn("direction", cols)
+                self.assertIn("shop_id", cols)
+                user_cols = [r[1] for r in db.execute("PRAGMA table_info(users)")]
+                self.assertIn("shop_id", user_cols)
+                perfume_cols = [
+                    r[1] for r in db.execute("PRAGMA table_info(perfumes)")
+                ]
+                self.assertIn("owner_shop_id", perfume_cols)
+                items, total = catalog.query_catalog(db)
+                self.assertEqual(total, 1)
+                self.assertEqual(items[0]["offers"][0]["price"], 12000)
+                requests = domain.list_requests(db, "device:abc")
+                self.assertEqual(len(requests), 1)
+                self.assertEqual(requests[0]["status"], "confirmed")
 
 
 if __name__ == "__main__":

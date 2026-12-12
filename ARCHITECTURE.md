@@ -76,6 +76,9 @@ in place on startup — see the migration test in `backend/tests/test_api.py`.
 4. **Review gate** — `POST /reviews` returns 403 unless the same owner has
    a **completed** request for that perfume (Airbnb's "only guests who
    stayed can review" rule). Re-posting updates your existing review.
+   Two-way reviews: after completion the shop can also review the
+   requester (`POST /shop/requests/{id}/review`, one per request), shown
+   in the customer's request timeline dialog.
 5. **Catalog publishing** — edit the catalog JSON, run
    `python3 backend/server.py import <file>` (full-sync into normalized
    tables, validated), refresh the app. Unpublished perfumes/offers are
@@ -101,6 +104,13 @@ in place on startup — see the migration test in `backend/tests/test_api.py`.
 | `POST /requests/{id}/cancel` | owner | Cancel pending/confirmed |
 | `GET /shop/requests`, `POST /shop/requests` | shop key or shop-account token | Shop inbox; confirm/decline/complete |
 | `POST /shop/register` | – | Create shop + owner account; access key returned **once** |
+| `GET/POST /shop/products`, `PATCH/DELETE /shop/products/{id}` | shop key/token | Shop's product listings (draft → publish) |
+| `POST /shop/products/{id}/publish\|unpublish`, `POST /shop/products/{id}/offers` | shop key/token | Publish flow + offer management |
+| `PATCH/DELETE /shop/offers/{id}` | shop key/token | Edit/delete own offers |
+| `POST /shop/requests/{id}/review` | shop key/token | Shop reviews the requester (after completion) |
+| `POST /shop/photos` | shop key/token | Multipart photo upload (PNG/JPEG/WebP/GIF, ≤5 MB) → stored file URL |
+| `GET /uploads/{file}` | – | Serve an uploaded product photo |
+| `GET /my-reviews` | device or user | Reviews shops wrote about you |
 | `POST /shop/login` | – | Shop account sign-in (token tied to the shop) |
 | `GET /perfumes/{id}/reviews` | – | Average + review list |
 | `POST /reviews` | device or user | Create/update review (completed-only) |

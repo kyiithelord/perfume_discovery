@@ -9,6 +9,7 @@ services:
       SCENTLY_SECRET: ${SCENTLY_SECRET:-change-me-in-production}
       SCENTLY_ORIGIN: ${SCENTLY_ORIGIN:-http://localhost:8080}
       SCENTLY_DB: /data/scently.sqlite3
+      SCENTLY_UPLOAD_DIR: /data/uploads
     volumes:
       - scently-data:/data
     healthcheck:

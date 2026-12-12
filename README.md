@@ -118,6 +118,8 @@ Backend အဟောင်း run နေရင် ရပ်ပြီး `python3
 
 UI ထဲမှာပဲ **Shop dashboard → Shop account → New shop? Create a shop account** နဲ့ register လုပ်ရင် shop access key ကို တစ်ကြိမ် copy ရနိုင်ပြီး dashboard ထဲ တန်းရောက်သွားပါမယ်။ Register လုပ်ထားတဲ့ shop account ရဲ့ email/password နဲ့လည်း sign in လုပ်နိုင်ပါတယ်။
 
+Shop dashboard မှာပဲ **My products** tab နဲ့ product အသစ်ဖန်တီး (Draft) → offer ထည့် → Publish လုပ်နိုင်ပြီး completed request တွေမှာ requester ကို review ရေးနိုင်ပါတယ်။ Product photos ကို **Upload photo** ခလုတ်နဲ့ file ရွေးပြီး တိုက်ရိုက် upload လုပ်နိုင်ပါတယ် (5 MB အထိ PNG/JPEG/WebP/GIF)။ Customer ရဲ့ My sample requests page ကို Airbnb Trips ပုံစံ (All/Upcoming/Past tabs + timeline) အဖြစ် design ပြန်လုပ်ထားပါတယ်။
+
 ## Tests
 
 ```bash

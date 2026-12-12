@@ -2,9 +2,14 @@
 domain.py; persistence in db.py/catalog.py."""
 
 import json
+import os
 import re
+import secrets
+import threading
+import time
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import catalog, domain
@@ -13,12 +18,54 @@ from .errors import ApiError
 from .security import bearer, hash_key, resolve_owner, verify_token
 
 
-def make_handler(db_path, origin):
+IMAGE_TYPES = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def make_handler(db_path, origin, upload_dir=None):
+    attempts = {}
+    attempts_lock = threading.Lock()
+    uploads = Path(
+        upload_dir
+        or os.environ.get("SCENTLY_UPLOAD_DIR")
+        or Path(__file__).resolve().parent.parent / "uploads"
+    )
+
     class Handler(BaseHTTPRequestHandler):
+        def rate_limit(self, group):
+            key = (self.client_address[0], group)
+            now = time.time()
+            with attempts_lock:
+                recent = [t for t in attempts.get(key, []) if now - t < 60]
+                if len(recent) >= 30:
+                    raise ApiError(429, "Too many attempts. Try again later.")
+                recent.append(now)
+                attempts[key] = recent
+
+        def _cors_origin(self):
+            request_origin = self.headers.get("Origin", "")
+            if origin == "*":
+                return "*"
+            if request_origin == origin:
+                return origin
+            # Dev convenience: when the configured origin is localhost,
+            # allow any localhost port (flutter run picks random ports).
+            if re.fullmatch(r"https?://(localhost|127\.0\.0\.1)(:\d+)?", origin or "") and re.fullmatch(
+                r"https?://(localhost|127\.0\.0\.1)(:\d+)?", request_origin or ""
+            ):
+                return request_origin
+            return None
+
         def respond(self, status, data=None):
             self.send_response(status)
-            if origin == "*" or self.headers.get("Origin") == origin:
-                self.send_header("Access-Control-Allow-Origin", origin)
+            allowed = self._cors_origin()
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
                 self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
@@ -29,6 +76,72 @@ def make_handler(db_path, origin):
             self.end_headers()
             if body:
                 self.wfile.write(body)
+
+        def respond_file(self, filename):
+            if not re.fullmatch(r"[a-f0-9]+\.(png|jpg|webp|gif)", filename or ""):
+                raise ApiError(404, "Page not found.")
+            path = uploads / filename
+            if not path.is_file():
+                raise ApiError(404, "Page not found.")
+            data = path.read_bytes()
+            ext = path.suffix
+            content_type = next(
+                (k for k, v in IMAGE_TYPES.items() if v == ext), "application/octet-stream"
+            )
+            self.send_response(200)
+            allowed = self._cors_origin()
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
+                self.send_header("Vary", "Origin")
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def parse_multipart(self):
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= MAX_UPLOAD_BYTES + 65536:
+                    raise ApiError(413, "Photo is too large (max 10 MB).")
+                raw = self.rfile.read(size)
+                match = re.search(
+                    r'boundary=(?:"([^"]+)"|([^;]+))',
+                    self.headers.get("Content-Type", ""),
+                )
+                if not match:
+                    raise ValueError
+                boundary = (match.group(1) or match.group(2)).strip().encode()
+                for part in raw.split(b"--" + boundary):
+                    if part in (b"", b"--\r\n", b"--"):
+                        continue
+                    if part.startswith(b"\r\n"):
+                        part = part[2:]
+                    if b"\r\n\r\n" not in part:
+                        continue
+                    headers_raw, data = part.split(b"\r\n\r\n", 1)
+                    headers = headers_raw.decode(errors="ignore")
+                    name_match = re.search(r'name="([^"]+)"', headers)
+                    if not name_match or name_match.group(1) not in (
+                        "photo",
+                        "file",
+                        "image",
+                    ):
+                        continue
+                    if data.endswith(b"\r\n"):
+                        data = data[:-2]
+                    type_match = re.search(
+                        r"[Cc]ontent-[Tt]ype:\s*([^\r\n]+)", headers
+                    )
+                    content_type = (
+                        type_match.group(1).strip().lower() if type_match else ""
+                    )
+                    return content_type, data
+                raise ValueError
+            except ApiError:
+                raise
+            except Exception:
+                raise ApiError(400, "Invalid photo upload.") from None
 
         def body(self, max_size=4096):
             try:
@@ -80,6 +193,12 @@ def make_handler(db_path, origin):
             parsed = urlsplit(self.path)
             path = parsed.path.rstrip("/") or "/"
             query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+            if parsed.path.startswith("/uploads/") and method == "GET":
+                try:
+                    self.respond_file(parsed.path[len("/uploads/"):])
+                except ApiError as error:
+                    self.respond(error.status, {"error": str(error)})
+                return
             try:
                 with closing(connect(db_path)) as db, db:
                     status, result = self.dispatch(db, path, query, write, method)
@@ -97,8 +216,10 @@ def make_handler(db_path, origin):
                 return 200, self._catalog(db, query)
 
             if path == "/auth/register" and method == "POST":
+                self.rate_limit("auth")
                 return 201, domain.register_user(db, self.body(16384))
             if path == "/auth/login" and method == "POST":
+                self.rate_limit("auth")
                 return 200, domain.login_user(db, self.body(16384))
             if path == "/auth/claim" and method == "POST":
                 owner_key, user = self.owner(db)
@@ -134,6 +255,85 @@ def make_handler(db_path, origin):
                 return 201, domain.register_shop(db, self.body(16384))
             if path == "/shop/login" and method == "POST":
                 return 200, domain.login_shop(db, self.body(16384))
+
+            if path == "/shop/register" and method == "POST":
+                self.rate_limit("shop-auth")
+                return 201, domain.register_shop(db, self.body(16384))
+            if path == "/shop/login" and method == "POST":
+                self.rate_limit("shop-auth")
+                return 200, domain.login_shop(db, self.body(16384))
+
+            if path == "/shop/photos" and method == "POST":
+                self.resolve_shop_id(db)
+                content_type, data = self.parse_multipart()
+                ext = IMAGE_TYPES.get(content_type)
+                if ext is None:
+                    raise ApiError(
+                        415, "Only PNG, JPEG, WebP or GIF images are allowed."
+                    )
+                if not data or len(data) > MAX_UPLOAD_BYTES:
+                    raise ApiError(413, "Photo is too large (max 10 MB).")
+                filename = secrets.token_hex(16) + ext
+                uploads.mkdir(parents=True, exist_ok=True)
+                (uploads / filename).write_bytes(data)
+                return 201, {
+                    "url": f"/uploads/{filename}",
+                    "filename": filename,
+                    "size": len(data),
+                }
+
+            if path == "/shop/products":
+                shop_id = self.resolve_shop_id(db)
+                if method == "GET":
+                    return 200, domain.list_shop_products(db, shop_id)
+                if method == "POST":
+                    return 201, domain.create_product(
+                        db, shop_id, self.body(16384)
+                    )
+
+            match = re.fullmatch(
+                r"/shop/products/([^/]+)(?:/(publish|unpublish|offers))?", path
+            )
+            if match:
+                shop_id = self.resolve_shop_id(db)
+                product_id, action = match.group(1), match.group(2)
+                if action == "offers" and method == "POST":
+                    return 201, domain.create_offer(
+                        db, shop_id, product_id, self.body(16384)
+                    )
+                if action in ("publish", "unpublish") and method == "POST":
+                    return 200, domain.set_product_published(
+                        db, shop_id, product_id, action == "publish"
+                    )
+                if action is None and method == "PATCH":
+                    return 200, domain.update_product(
+                        db, shop_id, product_id, self.body(16384)
+                    )
+                if action is None and method == "DELETE":
+                    domain.delete_product(db, shop_id, product_id)
+                    return 200, {"deleted": product_id}
+
+            match = re.fullmatch(r"/shop/offers/([^/]+)", path)
+            if match:
+                shop_id = self.resolve_shop_id(db)
+                if method == "PATCH":
+                    return 200, domain.update_offer(
+                        db, shop_id, match.group(1), self.body(16384)
+                    )
+                if method == "DELETE":
+                    domain.delete_offer(db, shop_id, match.group(1))
+                    return 200, {"deleted": match.group(1)}
+
+            match = re.fullmatch(r"/shop/requests/([^/]+)/review", path)
+            if match and method == "POST":
+                shop_id = self.resolve_shop_id(db)
+                data = self.body(16384)
+                data["request_id"] = match.group(1)
+                return 201, domain.create_requester_review(db, shop_id, data)
+
+            if path == "/my-reviews" and method == "GET":
+                owner_key, _ = self.owner(db)
+                return 200, domain.list_requester_reviews(db, owner_key)
 
             if path == "/shop/requests" and method in ("GET", "POST"):
                 data = self.body() if method == "POST" else None
@@ -175,6 +375,8 @@ def make_handler(db_path, origin):
                     int(query["max_price"]) if "max_price" in query else None
                 )
                 limit = int(query["limit"]) if "limit" in query else None
+                if limit is not None:
+                    limit = max(0, min(limit, 200))
                 offset = int(query.get("offset", 0))
             except ValueError:
                 raise ApiError(400, "Invalid search parameters.") from None
@@ -211,5 +413,11 @@ def make_handler(db_path, origin):
 
         def do_DELETE(self):
             self.route(write=True, method="DELETE")
+
+        def do_PATCH(self):
+            self.route(write=True, method="PATCH")
+
+        def do_PUT(self):
+            self.route(write=True, method="PUT")
 
     return Handler
