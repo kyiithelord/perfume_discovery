@@ -1,0 +1,62 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      SCENTLY_ENV: production
+      SCENTLY_TRUST_PROXY: "true"
+    volumes:
+      - scently-data:/data
+    expose: ["8787"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+  worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    env_file: .env.production
+    environment:
+      SCENTLY_ENV: production
+    volumes:
+      - scently-data:/data
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["while true; do python3 server.py maintenance; sleep 60; done"]
+  backup:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SCENTLY_DB: /data/scently.sqlite3
+      SCENTLY_BACKUP_DIR: /backups
+    volumes:
+      - scently-data:/data
+      - scently-backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["while true; do sh backup.sh && sleep 86400 || sleep 60; done"]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["80:80", "443:443"]
+    environment:
+      SCENTLY_DOMAIN: ${SCENTLY_DOMAIN:?Set SCENTLY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../build/web:/srv/web:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  scently-data:
+  scently-backups:
+  caddy-data:
+  caddy-config:

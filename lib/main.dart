@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'admin_page.dart';
 import 'sample_requests.dart';
+import 'release_pages.dart';
+import 'crash_reports.dart';
 
 // Airbnb design tokens: pure white surfaces, near-black primary text,
 // grey secondary text, light dividers and the signature pink.
@@ -23,11 +26,18 @@ const forest = Color(0xff263b32),
 // English-only UI: occasion values are stored/displayed in English.
 String occasionLabel(String value, bool english) => value;
 
-void main() => runApp(const Scently());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  enableCrashReports();
+  runApp(const Scently());
+}
 
 class Offer {
   final String id, shop, size, contact, channel, confirmed;
   final int price;
+  final int? stock;
+  final bool verified;
+  final Map? shopStats;
   final bool available, published;
   Offer(Map j)
     : id = j['id'] ?? '',
@@ -37,9 +47,17 @@ class Offer {
       contact = j['contact'] ?? '',
       channel = j['channel'] ?? '',
       confirmed = j['confirmed'] ?? '',
+      stock = j['stock'] as int?,
+      verified = j['verified'] == true,
+      shopStats = j['shop_stats'] as Map?,
       available = j['available'] == true,
       published = j['published'] != false;
 }
+
+String catalogThumbnail(String image) => image.replaceFirstMapped(
+  RegExp(r'/uploads/([a-f0-9]{32})\.webp$'),
+  (match) => '/uploads/${match[1]}-thumb.webp',
+);
 
 class Perfume {
   final String id, brand, name, occasion, description;
@@ -176,12 +194,74 @@ class _ScentlyState extends State<Scently> {
   List<String> questionsEn = [...defaultQuestionsEn];
   String query = '', family = 'All', occasion = 'All';
   int? budget;
-  List<Perfume> items = demo;
+  List<Perfume> items = productionBuild ? [] : [...demo];
   Map<String, String> familyOverrides = {};
   Set<String> saved = {};
   Map<String, dynamic>? accountUser;
   Map<String, String> notes = {};
   String? error;
+  Timer? _searchTimer;
+  String? _searchKey;
+  List<Perfume>? _remoteResults;
+  bool _searchLoading = false;
+  int _searchTotal = 0;
+  String? _searchError;
+
+  void _scheduleSearch(bool active) {
+    final key = active && apiBase.isNotEmpty
+        ? jsonEncode([query, family, occasion, budget])
+        : null;
+    if (_searchKey == key) return;
+    _searchKey = key;
+    _remoteResults = null;
+    _searchError = null;
+    _searchLoading = key != null;
+    _searchTimer?.cancel();
+    if (key != null) {
+      _searchTimer = Timer(
+        const Duration(milliseconds: 240),
+        () => _searchPage(key),
+      );
+    }
+  }
+
+  Future<void> _searchPage(String key, {int offset = 0}) async {
+    if (!mounted || _searchKey != key) return;
+    final values = jsonDecode(key) as List;
+    setState(() {
+      _searchLoading = true;
+      _searchError = null;
+    });
+    try {
+      final url = apiEndpoint('catalog').replace(
+        queryParameters: {
+          'q': (values[0] as String).trim(),
+          'family': values[1] as String,
+          'occasion': values[2] as String,
+          if (values[3] != null) 'max_price': values[3].toString(),
+          'limit': '24',
+          'offset': '$offset',
+        },
+      );
+      final response = await http.get(url).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw StateError('Search failed');
+      final result = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+      final page = (result['items'] as List).map((row) => Perfume(row as Map));
+      if (!mounted || _searchKey != key) return;
+      setState(() {
+        _remoteResults = [if (offset > 0) ...?_remoteResults, ...page];
+        _searchTotal = result['total'] as int;
+        _searchLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || _searchKey != key) return;
+      setState(() {
+        _searchError = 'Could not load search results. Try again.';
+        _searchLoading = false;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -206,6 +286,7 @@ class _ScentlyState extends State<Scently> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     discoverController.dispose();
     searchFocus.dispose();
     searchController.dispose();
@@ -1319,7 +1400,7 @@ class _ScentlyState extends State<Scently> {
                           ? scentArtwork(item)
                           : item.images.first.startsWith('http')
                           ? Image.network(
-                              item.images.first,
+                              catalogThumbnail(item.images.first),
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => scentArtwork(item!),
                             )
@@ -1359,7 +1440,24 @@ class _ScentlyState extends State<Scently> {
         family != 'All' ||
         occasion != 'All' ||
         budget != null;
-    final all = results;
+    _scheduleSearch(filtered);
+    final all = _remoteResults ?? results;
+    final found = _remoteResults == null ? all.length : _searchTotal;
+    final preferredNotes = {
+      for (final perfume in items.where((p) => saved.contains(p.id)))
+        for (final note in perfume.notes) note.toLowerCase(),
+    };
+    final recommendations = preferredNotes.isEmpty
+        ? <Perfume>[]
+        : all
+              .where(
+                (p) =>
+                    !saved.contains(p.id) &&
+                    p.notes.any(
+                      (note) => preferredNotes.contains(note.toLowerCase()),
+                    ),
+              )
+              .toList();
     final everyday = all
         .where((p) => p.occasion == 'Everyday' || p.occasion == 'Work / school')
         .toList();
@@ -1396,7 +1494,16 @@ class _ScentlyState extends State<Scently> {
                       style: const TextStyle(color: Colors.deepOrange),
                     ),
                   ),
-                if (all.isEmpty)
+                if (_searchLoading) const LinearProgressIndicator(minHeight: 2),
+                if (_searchError != null && _searchKey != null)
+                  TextButton(
+                    onPressed: () => _searchPage(
+                      _searchKey!,
+                      offset: _remoteResults?.length ?? 0,
+                    ),
+                    child: Text(_searchError!),
+                  ),
+                if (all.isEmpty && !_searchLoading)
                   Padding(
                     padding: EdgeInsets.fromLTRB(pad, 30, pad, 30),
                     child: empty(
@@ -1411,7 +1518,7 @@ class _ScentlyState extends State<Scently> {
                       }),
                     ),
                   )
-                else if (filtered) ...[
+                else if (filtered && all.isNotEmpty) ...[
                   SizedBox(height: desktop ? 24 : 18),
                   if (desktop) ...[
                     // Photo-2 style sub-header: Filters pill + category chips.
@@ -1481,9 +1588,9 @@ class _ScentlyState extends State<Scently> {
                   sectionTitle(
                     desktop
                         ? (family != 'All'
-                              ? '${all.length} scents in $family'
-                              : '${all.length} scents')
-                        : 'Search results · ${all.length}',
+                              ? '$found scents in $family'
+                              : '$found scents')
+                        : 'Search results · $found',
                     desktop,
                   ),
                   const SizedBox(height: 18),
@@ -1545,7 +1652,28 @@ class _ScentlyState extends State<Scently> {
                       },
                     ),
                   ),
-                ] else ...[
+                  if (_remoteResults != null &&
+                      all.length < found &&
+                      _searchKey != null)
+                    Center(
+                      child: OutlinedButton(
+                        onPressed: _searchLoading
+                            ? null
+                            : () =>
+                                  _searchPage(_searchKey!, offset: all.length),
+                        child: const Text('Load more scents'),
+                      ),
+                    ),
+                ] else if (!filtered) ...[
+                  if (recommendations.isNotEmpty)
+                    scentRail(
+                      'Based on your saved notes',
+                      recommendations,
+                      desktop,
+                      cardWidth,
+                      pad,
+                      gap,
+                    ),
                   scentRail(
                     'Scents picked for you',
                     all,
@@ -1556,7 +1684,7 @@ class _ScentlyState extends State<Scently> {
                   ),
                   if (everyday.isNotEmpty)
                     scentRail(
-                      'Easy everyday scents',
+                      'Office and everyday scents',
                       everyday,
                       desktop,
                       cardWidth,
@@ -1565,7 +1693,7 @@ class _ScentlyState extends State<Scently> {
                     ),
                   if (evening.isNotEmpty)
                     scentRail(
-                      'For evenings & events',
+                      'Date nights and evenings',
                       evening,
                       desktop,
                       cardWidth,
@@ -1674,10 +1802,15 @@ class _ScentlyState extends State<Scently> {
               child: SizedBox(
                 width: 110,
                 height: 110,
-                child: Image.asset(
-                  'assets/images/perfume-test-2.png',
-                  fit: BoxFit.cover,
-                ),
+                child: productionBuild
+                    ? const ColoredBox(
+                        color: sage,
+                        child: Icon(Icons.auto_awesome_rounded, color: coral),
+                      )
+                    : Image.asset(
+                        'assets/images/perfume-test-2.png',
+                        fit: BoxFit.cover,
+                      ),
               ),
             ),
           ],
@@ -2085,10 +2218,20 @@ class _ScentlyState extends State<Scently> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(
-                'assets/images/perfume-test-2.png',
-                fit: BoxFit.cover,
-              ),
+              if (productionBuild)
+                const ColoredBox(
+                  color: sage,
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 42,
+                    color: coral,
+                  ),
+                )
+              else
+                Image.asset(
+                  'assets/images/perfume-test-2.png',
+                  fit: BoxFit.cover,
+                ),
               const Align(
                 alignment: Alignment.bottomRight,
                 child: Padding(
@@ -2332,6 +2475,85 @@ class _ScentlyState extends State<Scently> {
             'Sync across devices',
             openAuth,
           ),
+        if (accountUser != null && apiBase.isNotEmpty)
+          _accountRow(Icons.stars_outlined, 'Loyalty', 'See your completed samples', () {
+            final context = navKey.currentContext;
+            if (context == null) return;
+            showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Loyalty progress'),
+                content: FutureBuilder(
+                  future: loyaltyProgress(),
+                  builder: (context, snapshot) => Text(
+                    snapshot.hasError
+                        ? 'Could not load your progress.'
+                        : snapshot.hasData
+                        ? [
+                            "${snapshot.data!['completed_samples']} completed samples",
+                            for (final shop
+                                in snapshot.data!['balances'] as List)
+                              "${shop['shop']} · ${shop['credits']} credits · ${shop['discount']} MMK each",
+                          ].join('\n')
+                        : 'Loading…',
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            );
+          }),
+        for (final privacy in [true, false])
+          _accountRow(
+            Icons.description_outlined,
+            privacy ? 'Privacy Policy' : 'Terms of Service',
+            '',
+            () => navKey.currentState!.push(
+              MaterialPageRoute(builder: (_) => LegalPage(privacy: privacy)),
+            ),
+          ),
+        if (apiBase.isNotEmpty && accountUser != null)
+          _accountRow(
+            Icons.lock_outline,
+            'Change password',
+            'Update your account password',
+            () async {
+              final ctx = navKey.currentContext;
+              if (ctx != null && await showChangePassword(ctx) && mounted) {
+                setState(() => accountUser = null);
+                openAuth();
+              }
+            },
+          ),
+        if (apiBase.isNotEmpty && accountUser != null)
+          _accountRow(
+            Icons.delete_outline,
+            'Delete account',
+            'Remove your account and data',
+            () async {
+              final ctx = navKey.currentContext;
+              if (ctx != null && await confirmAccountDeletion(ctx) && mounted) {
+                setState(() {
+                  accountUser = null;
+                  saved.clear();
+                  notes.clear();
+                });
+              }
+            },
+          ),
+        if (accountUser?['role'] == 'admin')
+          _accountRow(
+            Icons.admin_panel_settings_outlined,
+            'Scently admin',
+            'Shop approvals, catalog, requests and reviews',
+            () => navKey.currentState!.push(
+              MaterialPageRoute(builder: (_) => const ReleaseAdminPage()),
+            ),
+          ),
         if (accountUser != null)
           _accountRow(Icons.logout_rounded, 'Log out', displayEmail, () async {
             await clearAuth();
@@ -2343,30 +2565,31 @@ class _ScentlyState extends State<Scently> {
           'Manage sample requests for your shop',
           _openShopDashboard,
         ),
-        _accountRow(
-          Icons.settings_outlined,
-          'Admin demo',
-          'Categories and quiz wording (local demo)',
-          () => navKey.currentState!.push(
-            MaterialPageRoute(
-              builder: (_) => AdminPage(
-                english: english,
-                categories: categories,
-                questionsMm: questionsMm,
-                questionsEn: questionsEn,
-                onCategories: (value) => setState(() {
-                  categories = value;
-                  if (!categories.contains(family)) family = 'All';
-                }),
-                onQuestions: (mm, en) => setState(() {
-                  questionsMm = mm;
-                  questionsEn = en;
-                }),
-                onReassign: reassignCategory,
+        if (!productionBuild)
+          _accountRow(
+            Icons.settings_outlined,
+            'Admin demo',
+            'Categories and quiz wording (local demo)',
+            () => navKey.currentState!.push(
+              MaterialPageRoute(
+                builder: (_) => AdminPage(
+                  english: english,
+                  categories: categories,
+                  questionsMm: questionsMm,
+                  questionsEn: questionsEn,
+                  onCategories: (value) => setState(() {
+                    categories = value;
+                    if (!categories.contains(family)) family = 'All';
+                  }),
+                  onQuestions: (mm, en) => setState(() {
+                    questionsMm = mm;
+                    questionsEn = en;
+                  }),
+                  onReassign: reassignCategory,
+                ),
               ),
             ),
           ),
-        ),
         const Divider(height: 1, thickness: 1, color: softBorder),
         _aboutText(
           'Scently',
@@ -3721,7 +3944,7 @@ class _DetailState extends State<Detail> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  o.shop,
+                  o.verified ? '${o.shop} · Verified shop' : o.shop,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 16,
@@ -3730,13 +3953,24 @@ class _DetailState extends State<Detail> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${o.size} · ${o.price} MMK · ${o.available ? 'Available' : 'Unavailable'}',
+                  '${o.size} · ${o.price} MMK · ${o.available ? (o.stock == null ? 'Available' : '${o.stock} left') : 'Unavailable'}',
                   style: const TextStyle(color: muted, fontSize: 14),
                 ),
                 Text(
                   'Last confirmed: ${o.confirmed}',
                   style: const TextStyle(fontSize: 12, color: muted),
                 ),
+                if (o.shopStats case final stats?)
+                  Text(
+                    [
+                      "${stats['completed']} completed",
+                      if (stats['response_rate'] != null)
+                        "${stats['response_rate']}% response rate",
+                      if (stats['response_hours'] != null)
+                        "${stats['response_hours']} h avg. response",
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 12, color: muted),
+                  ),
                 if (o.available && (canRequest(o) || o.contact.isNotEmpty))
                   TextButton.icon(
                     onPressed: () => openOffer(o),

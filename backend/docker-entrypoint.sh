@@ -2,7 +2,7 @@
 set -e
 DB="${SCENTLY_DB:-/data/scently.sqlite3}"
 mkdir -p "$(dirname "$DB")"
-if [ ! -f "$DB" ]; then
+if [ "${SCENTLY_ENV:-development}" != production ] && [ ! -f "$DB" ]; then
   python3 server.py --db "$DB" import demo_catalog.json
 fi
 exec python3 server.py --db "$DB" serve \

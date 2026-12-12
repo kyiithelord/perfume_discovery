@@ -1,0 +1,17 @@
+{$SCENTLY_DOMAIN} {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "same-origin"
+    }
+    handle_path /api/* {
+        reverse_proxy api:8787 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle {
+        root * /srv/web
+        try_files {path} /index.html
+        file_server
+    }
+}

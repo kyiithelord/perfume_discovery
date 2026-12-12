@@ -1,0 +1,6 @@
+{
+  "SCENTLY_API_URL": "https://app.example.com/api",
+  "SCENTLY_PRODUCTION": "true",
+  "SCENTLY_SUPPORT_EMAIL": "support@example.com",
+  "SCENTLY_CRASH_REPORTS": "false"
+}

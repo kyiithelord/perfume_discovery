@@ -123,6 +123,45 @@ CREATE TABLE IF NOT EXISTS shop_access (
     shop_id INTEGER PRIMARY KEY REFERENCES shops(id) ON DELETE CASCADE,
     key_hash TEXT NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS request_messages (
+    id INTEGER PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES sample_requests(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL CHECK (sender IN ('customer', 'shop')),
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_request_messages ON request_messages(request_id, id);
+CREATE TABLE IF NOT EXISTS promotions (
+    shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    percent INTEGER NOT NULL CHECK (percent BETWEEN 1 AND 99),
+    PRIMARY KEY (shop_id, code)
+);
+CREATE TABLE IF NOT EXISTS crash_events (
+    fingerprint TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    last_seen TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    refresh_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS email_outbox (
+    id INTEGER PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES sample_requests(id) ON DELETE CASCADE,
+    recipient TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sent_at TEXT
+);
+CREATE TABLE IF NOT EXISTS review_reports (
+    review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    owner_key TEXT NOT NULL,
+    PRIMARY KEY (review_id, owner_key)
+);
 CREATE INDEX IF NOT EXISTS idx_perfumes_family ON perfumes(family, occasion, published);
 CREATE INDEX IF NOT EXISTS idx_offers_perfume ON offers(perfume_id, available, published);
 CREATE INDEX IF NOT EXISTS idx_requests_owner ON sample_requests(owner_key, status);
@@ -212,6 +251,19 @@ def init_db(db):
     if "offers" in _tables(db) and "stock" not in _columns(db, "offers"):
         db.execute("ALTER TABLE offers ADD COLUMN stock INTEGER")
         db.commit()
+    for table, column, datatype in (
+        ("shops", "loyalty_discount", "INTEGER NOT NULL DEFAULT 0"),
+        ("sample_requests", "loyalty_used", "INTEGER NOT NULL DEFAULT 0"),
+        ("shops", "notification_email", "TEXT NOT NULL DEFAULT ''"),
+        ("perfumes", "photo_license", "TEXT NOT NULL DEFAULT ''"),
+        ("reviews", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+        ("reviews", "shop_reply", "TEXT NOT NULL DEFAULT ''"),
+        ("sample_requests", "promo_code", "TEXT NOT NULL DEFAULT ''"),
+        ("sample_requests", "discount", "INTEGER NOT NULL DEFAULT 0"),
+        ("sample_requests", "reserved_stock", "INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if column not in _columns(db, table):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {datatype}")
     if "legacy_perfumes" in _tables(db):
         _migrate_legacy(db)
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

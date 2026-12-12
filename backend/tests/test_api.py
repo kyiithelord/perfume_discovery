@@ -11,6 +11,9 @@ import os
 import tempfile
 import threading
 import unittest
+from io import BytesIO
+
+from PIL import Image
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -374,7 +377,17 @@ class ApiTestCase(unittest.TestCase):
             "POST", "/wishlist", {"perfume_id": pid}, device_h
         )
         self.assertEqual(status, 404)
-        # Cannot publish without an offer.
+        # A new shop cannot publish until an admin approves it.
+        status, _ = self.req("POST", f"/shop/products/{pid}/publish", {}, shop_h)
+        self.assertEqual(status, 403)
+        status, admin = self.req("POST", "/auth/register",
+                                 {"email": "catalog-admin@example.com", "password": "test-password", "name": "Admin"})
+        self.assertEqual(status, 201, admin)
+        with closing(connect(self.db_path)) as db, db:
+            db.execute("UPDATE users SET role='admin' WHERE id=?", (admin["user"]["id"],))
+        admin_h = {"Authorization": f"Bearer {admin['token']}"}
+        status, _ = self.req("POST", "/admin/shops", {"id": reg["shop"]["id"], "enabled": True}, admin_h)
+        self.assertEqual(status, 200)
         status, _ = self.req("POST", f"/shop/products/{pid}/publish", {}, shop_h)
         self.assertEqual(status, 400)
         # Add an offer, then publish.
@@ -503,18 +516,21 @@ class ApiTestCase(unittest.TestCase):
             conn.close()
             return resp.status, (json.loads(raw) if raw else None)
 
-        png = b"\x89PNG\r\n\x1a\nfake-image-bytes"
+        output = BytesIO()
+        Image.new("RGB", (1500, 750), "white").save(output, "PNG")
+        png = output.getvalue()
         status, body = upload(png)
         self.assertEqual(status, 201, body)
-        self.assertRegex(body["url"], r"^/uploads/[a-f0-9]{32}\.png$")
-        # Public fetch serves the exact bytes.
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        conn.request("GET", body["url"])
-        resp = conn.getresponse()
-        fetched = resp.read()
-        conn.close()
-        self.assertEqual(resp.status, 200)
-        self.assertEqual(fetched, png)
+        self.assertRegex(body["url"], r"^/uploads/[a-f0-9]{32}\.webp$")
+        for image_url, expected_size in ((body["url"], (1280, 640)), (body["thumbnail"], (320, 160))):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request("GET", image_url)
+            resp = conn.getresponse()
+            fetched = resp.read()
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            with Image.open(BytesIO(fetched)) as image:
+                self.assertEqual(image.size, expected_size)
         # Wrong type rejected, unauthenticated rejected.
         status, _ = upload(b"hello", content_type="text/plain")
         self.assertEqual(status, 415)
@@ -523,6 +539,33 @@ class ApiTestCase(unittest.TestCase):
         # Traversal / unknown files are 404.
         status, _ = self.req("GET", "/uploads/../server.py")
         self.assertEqual(status, 404)
+
+    def test_rotating_session_and_account_deletion(self):
+        credentials = {"email": "remove-me@example.com", "name": "Remove me", "password": "test-password"}
+        status, session = self.req("POST", "/auth/register", credentials)
+        self.assertEqual(status, 201, session)
+        old_headers = {"Authorization": f"Bearer {session['token']}"}
+        refresh = {"refresh_token": session["refresh_token"]}
+        status, rotated = self.req("POST", "/auth/refresh", refresh)
+        self.assertEqual(status, 200, rotated)
+        self.assertEqual(self.req("POST", "/auth/refresh", refresh)[0], 401)
+        self.assertEqual(self.req("GET", "/requests", headers=old_headers)[0], 401)
+        headers = {"Authorization": f"Bearer {rotated['token']}"}
+        self.assertEqual(self.req("DELETE", "/auth/account", {"password": credentials["password"]}, headers)[0], 200)
+        self.assertEqual(self.req("GET", "/requests", headers=headers)[0], 401)
+
+    def test_chat_is_scoped_to_request_owner_and_shop(self):
+        customer = device_headers("7" * 64)
+        row = self.create_request("7" * 64, "7" * 32)
+        path = f"/requests/{row['id']}/messages"
+        self.assertEqual(self.req("GET", path, headers=device_headers("6" * 64))[0], 404)
+        status, messages = self.req("POST", path, {"message": "Could I collect it?"}, customer)
+        self.assertEqual(status, 200)
+        self.assertEqual(messages[-1]["sender"], "customer")
+        status, messages = self.req("POST", "/shop" + path, {"message": "Yes."},
+                                    {"Authorization": f"Bearer {self.shop_key}"})
+        self.assertEqual(status, 200)
+        self.assertEqual(messages[-1]["sender"], "shop")
 
     def test_z_rate_limit_auth_attempts(self):
         statuses = []
