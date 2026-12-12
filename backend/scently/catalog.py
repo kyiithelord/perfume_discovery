@@ -6,6 +6,7 @@ offers (or an {items,total,...} envelope when search params are used).
 """
 
 import json
+import os
 import re
 import secrets
 from pathlib import Path
@@ -79,6 +80,16 @@ def validate_items(items):
 
 
 def _shop_id(db, offer):
+    if os.getenv("SCENTLY_ENV") == "production":
+        match = db.execute("SELECT id, name, verified FROM shops WHERE lower(name)=lower(?)", (offer["shop"],)).fetchone()
+        if match is not None and (
+            match["name"] != offer["shop"] or (
+                not match["verified"] and db.execute(
+                    "SELECT 1 FROM users WHERE shop_id=?", (match["id"],)
+                ).fetchone()
+            )
+        ):
+            raise ValueError(f"Review the existing shop identity before importing offers for {offer['shop']}.")
     row = db.execute(
         """INSERT INTO shops(name, channel, contact) VALUES (?, ?, ?)
            ON CONFLICT(name) DO UPDATE SET
@@ -98,6 +109,9 @@ def import_items(db, items):
     """Full-sync import into normalized tables. Caller owns the transaction."""
     validate_items(items)
     ids = [p["id"] for p in items]
+    if any(db.execute("SELECT 1 FROM perfumes WHERE id=? AND owner_shop_id IS NOT NULL", (ident,)).fetchone()
+           for ident in ids):
+        raise ValueError("An imported perfume ID already belongs to a shop listing.")
     # Full-sync only admin-managed rows; shop-created products survive import.
     if ids:
         placeholders = ",".join("?" * len(ids))
@@ -113,15 +127,15 @@ def import_items(db, items):
         db.execute(
             """INSERT INTO perfumes
                (id, owner_shop_id, brand, name, family, occasion, description,
-                description_en, notes, color, images, published)
-               VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                description_en, notes, color, images, published, photo_license)
+               VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  brand = excluded.brand, name = excluded.name,
                  family = excluded.family, occasion = excluded.occasion,
                  description = excluded.description,
                  description_en = excluded.description_en,
                  notes = excluded.notes, color = excluded.color,
-                 images = excluded.images, published = excluded.published,
+                 images = excluded.images, published = excluded.published, photo_license = excluded.photo_license,
                  updated_at = CURRENT_TIMESTAMP""",
             (
                 p["id"],
@@ -135,15 +149,22 @@ def import_items(db, items):
                 p.get("color") or "ffe9e4da",
                 json.dumps(p.get("images", []), ensure_ascii=False),
                 0 if p.get("published") is False else 1,
+                p.get("photo_license") or "",
             ),
         )
-        db.execute("DELETE FROM offers WHERE perfume_id = ?", (p["id"],))
+        db.execute("UPDATE offers SET published=0 WHERE perfume_id=?", (p["id"],))
         for offer in p.get("offers", []):
             db.execute(
                 """INSERT INTO offers
                    (id, perfume_id, shop_id, shop_name, size, price, available,
                     published, confirmed, channel, contact, stock)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     size=excluded.size, price=excluded.price, available=excluded.available,
+                     published=excluded.published, confirmed=excluded.confirmed,
+                     channel=excluded.channel, contact=excluded.contact, stock=excluded.stock,
+                     updated_at=CURRENT_TIMESTAMP
+                   WHERE offers.perfume_id=excluded.perfume_id AND offers.shop_id IS excluded.shop_id""",
                 (
                     offer["id"],
                     p["id"],
@@ -156,6 +177,7 @@ def import_items(db, items):
                     offer.get("confirmed") or "",
                     offer.get("channel") or "",
                     offer.get("contact") or "",
+                    offer.get("stock"),
                 ),
             )
 
@@ -165,12 +187,34 @@ def import_catalog(db, path):
     import_items(db, items)
 
 
+def _shop_stats(db, shop_id):
+    row = db.execute(
+        """WITH responses AS (
+             SELECT r.id, r.status, r.created_at,
+                    MIN(CASE WHEN h.actor='shop' AND h.to_status IN ('confirmed','declined')
+                             THEN h.created_at END) AS responded
+             FROM sample_requests r LEFT JOIN request_status_history h ON h.request_id=r.id
+             WHERE r.shop_id=? GROUP BY r.id
+           )
+           SELECT SUM(status='completed') AS completed,
+                  SUM(responded IS NOT NULL) AS answered,
+                  SUM(responded IS NOT NULL OR created_at <= datetime('now','-48 hours')) AS eligible,
+                  AVG((julianday(responded)-julianday(created_at))*24) AS hours
+           FROM responses""", (shop_id,)
+    ).fetchone()
+    return {
+        "completed": row["completed"] or 0,
+        "response_rate": round(100 * row["answered"] / row["eligible"]) if row["eligible"] else None,
+        "response_hours": round(row["hours"], 1) if row["hours"] is not None else None,
+    }
+
+
 def _perfume_dict(db, row):
     offers = []
     for o in db.execute(
-        """SELECT o.* FROM offers o WHERE o.perfume_id = ? AND o.published = 1
-           ORDER BY o.rowid""",
-        (row["id"],),
+        """SELECT o.*, COALESCE(s.verified,0) AS verified FROM offers o LEFT JOIN shops s ON s.id=o.shop_id WHERE o.perfume_id = ? AND o.published = 1
+           AND (? = 0 OR (s.verified=1 AND o.stock IS NOT NULL)) ORDER BY o.rowid""",
+        (row["id"], os.getenv("SCENTLY_ENV") == "production"),
     ):
         offers.append(
             {
@@ -178,7 +222,10 @@ def _perfume_dict(db, row):
                 "shop": o["shop_name"],
                 "size": o["size"],
                 "price": o["price"],
-                "available": bool(o["available"]),
+                "available": bool(o["available"]) and (o["stock"] is None or o["stock"] > 0),
+                "stock": o["stock"],
+                "verified": bool(o["verified"]),
+                "shop_stats": _shop_stats(db, o["shop_id"]) if o["verified"] else None,
                 "published": bool(o["published"]),
                 "confirmed": o["confirmed"],
                 "channel": o["channel"],
@@ -204,12 +251,17 @@ def _perfume_dict(db, row):
 def query_catalog(db, q="", family="", occasion="", max_price=None,
                   limit=None, offset=0):
     """Published catalog with optional search/filter/pagination."""
-    where = ["p.published = 1"]
+    where = ["p.published = 1", "(p.owner_shop_id IS NULL OR EXISTS (SELECT 1 FROM shops s WHERE s.id=p.owner_shop_id AND s.verified=1))"]
+    if os.getenv("SCENTLY_ENV") == "production":
+        where.append("p.photo_license <> ''")
+        where.append("""EXISTS(SELECT 1 FROM offers o JOIN shops s ON s.id=o.shop_id
+                              WHERE o.perfume_id=p.id AND o.published=1
+                                AND s.verified=1 AND o.stock IS NOT NULL)""")
     params = []
     if q:
         like = f"%{q.strip().lower()}%"
-        where.append("(lower(p.name) LIKE ? OR lower(p.brand) LIKE ?)")
-        params += [like, like]
+        where.append("lower(p.brand || ' ' || p.name) LIKE ?")
+        params.append(like)
     if family and family != "All":
         where.append("p.family = ?")
         params.append(family)
@@ -219,7 +271,7 @@ def query_catalog(db, q="", family="", occasion="", max_price=None,
     if max_price is not None:
         where.append(
             """EXISTS (SELECT 1 FROM offers o WHERE o.perfume_id = p.id
-                       AND o.published = 1 AND o.available = 1 AND o.price <= ?)"""
+                       AND o.published = 1 AND o.available = 1 AND (o.stock IS NULL OR o.stock > 0) AND o.price <= ?)"""
         )
         params.append(max_price)
     clause = " AND ".join(where)

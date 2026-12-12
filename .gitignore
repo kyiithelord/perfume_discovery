@@ -49,3 +49,11 @@ app.*.map.json
 
 /backend/*.sqlite3*
 /backend/uploads/
+
+/backend/.env.production
+/android/key.properties
+*.jks
+*.keystore
+/config/*.local.json
+
+/.venv/

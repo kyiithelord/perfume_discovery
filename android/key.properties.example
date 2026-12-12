@@ -1,0 +1,5 @@
+applicationId=com.example.replace_with_your_release_id
+storeFile=/absolute/path/to/upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=

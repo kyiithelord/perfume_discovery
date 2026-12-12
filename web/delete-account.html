@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your Scently account</title>
+<main>
+<h1>Delete your Scently account</h1>
+<p>This removes your account and its requests, saved perfumes and reviews. Enter your Scently credentials to confirm.</p>
+<form id="delete-account">
+  <p><label>Email <input name="email" type="email" autocomplete="username" required></label></p>
+  <p><label>Password <input name="password" type="password" autocomplete="current-password" required></label></p>
+  <p><label><input name="confirm" type="checkbox" required> I want to permanently delete my account.</label></p>
+  <button type="submit">Delete account</button>
+</form>
+<p id="result" role="status"></p>
+<p><a href="/privacy.html">Privacy Policy</a></p>
+</main>
+<script>
+const form = document.getElementById('delete-account');
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  const result = document.getElementById('result');
+  button.disabled = true;
+  result.textContent = 'Deleting…';
+  const data = new FormData(form);
+  const email = data.get('email');
+  const password = data.get('password');
+  const headers = {'Content-Type': 'application/json'};
+  try {
+    const login = await fetch('/api/auth/login', { method: 'POST', headers, body: JSON.stringify({email, password}) });
+    if (!login.ok) throw new Error('Could not sign in. Check your details and try again.');
+    const {token} = await login.json();
+    const deletion = await fetch('/api/auth/account', {
+      method: 'DELETE',
+      headers: {...headers, Authorization: 'Bearer ' + token},
+      body: JSON.stringify({password}),
+    });
+    if (!deletion.ok) throw new Error('Could not delete your account. Please try again.');
+    form.reset();
+    form.hidden = true;
+    result.textContent = 'Your Scently account was deleted.';
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script></html>

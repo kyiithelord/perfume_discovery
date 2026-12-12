@@ -129,3 +129,7 @@ flutter analyze && flutter test
 ./scripts/test_all.sh
 ./scripts/dev.sh   # backend စတင်ရန် (ပထမဆုံး run မှာ demo catalog import လုပ်ပါတယ်)
 ```
+
+## Release preparation
+
+See [RELEASE.md](RELEASE.md) for production setup, verified catalog data, shop approvals, account deletion, notification delivery, backups, and Android signing. Local development uses `backend/requirements.txt` for image processing.

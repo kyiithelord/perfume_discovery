@@ -15,7 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 from . import catalog, domain
 from .db import connect
 from .errors import ApiError
-from .security import bearer, hash_key, resolve_owner, verify_token
+from .security import active_token, bearer, hash_key, resolve_owner, rotate_session, verify_token
+from .release import admin_change, admin_data
 
 
 IMAGE_TYPES = {
@@ -25,6 +26,23 @@ IMAGE_TYPES = {
     "image/gif": ".gif",
 }
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def resize_photo(raw, destination):
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    Image.MAX_IMAGE_PIXELS = 20_000_000
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            if source.width * source.height > 20_000_000:
+                raise ApiError(413, "Photo resolution is too large.")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((1280, 1280))
+            image.save(destination, "WEBP", quality=85)
+            image.thumbnail((320, 320))
+            image.save(destination.with_name(destination.stem + "-thumb.webp"), "WEBP", quality=78)
+    except (ValueError, OSError, Image.DecompressionBombError):
+        raise ApiError(415, "This photo could not be decoded.") from None
 
 
 def make_handler(db_path, origin, upload_dir=None):
@@ -38,9 +56,18 @@ def make_handler(db_path, origin, upload_dir=None):
 
     class Handler(BaseHTTPRequestHandler):
         def rate_limit(self, group):
-            key = (self.client_address[0], group)
+            ip = self.client_address[0]
+            if os.getenv("SCENTLY_TRUST_PROXY") == "true":
+                ip = self.headers.get("X-Real-IP") or ip
+            key = (ip, group)
             now = time.time()
             with attempts_lock:
+                if len(attempts) >= 4096:
+                    for old_key, timestamps in list(attempts.items()):
+                        if now - timestamps[-1] >= 60:
+                            del attempts[old_key]
+                    if len(attempts) >= 4096 and key not in attempts:
+                        raise ApiError(429, "Too many attempts. Try again later.")
                 recent = [t for t in attempts.get(key, []) if now - t < 60]
                 if len(recent) >= 30:
                     raise ApiError(429, "Too many attempts. Try again later.")
@@ -68,7 +95,7 @@ def make_handler(db_path, origin, upload_dir=None):
                 self.send_header("Access-Control-Allow-Origin", allowed)
                 self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
             self.send_header("Cache-Control", "no-store")
             body = json.dumps(data, ensure_ascii=False).encode() if data is not None else b""
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -78,7 +105,7 @@ def make_handler(db_path, origin, upload_dir=None):
                 self.wfile.write(body)
 
         def respond_file(self, filename):
-            if not re.fullmatch(r"[a-f0-9]+\.(png|jpg|webp|gif)", filename or ""):
+            if not re.fullmatch(r"[a-f0-9]{32}(?:-thumb)?\.(png|jpg|webp|gif)", filename or ""):
                 raise ApiError(404, "Page not found.")
             path = uploads / filename
             if not path.is_file():
@@ -168,14 +195,9 @@ def make_handler(db_path, origin, upload_dir=None):
             """Shop identity from an access key OR a shop-account token."""
             token = bearer(self.headers.get("Authorization", ""))
             if token is not None and "." in token:
-                payload = verify_token(token)
-                if payload is None:
-                    raise ApiError(
-                        401, "Session expired or invalid. Please sign in again."
-                    )
-                user = db.execute(
-                    "SELECT * FROM users WHERE id = ?", (payload["sub"],)
-                ).fetchone()
+                user = active_token(db, token)
+                if user is None:
+                    raise ApiError(401, "Session expired or invalid. Please sign in again.")
                 if user is None or user["shop_id"] is None:
                     raise ApiError(
                         403, "This account is not linked to a shop."
@@ -212,6 +234,20 @@ def make_handler(db_path, origin, upload_dir=None):
             if path == "/health" and method == "GET":
                 return 200, {"ok": True, "version": 2}
 
+            if path == "/diagnostics" and method == "POST":
+                if os.getenv("SCENTLY_CRASH_REPORTS") != "true":
+                    raise ApiError(404, "Diagnostics is disabled.")
+                self.rate_limit("diagnostics")
+                data = self.body(1024)
+                kind, fingerprint = data.get("type"), data.get("fingerprint")
+                if (not isinstance(kind, str) or not re.fullmatch(r"[a-zA-Z0-9_]{1,80}", kind)
+                        or not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{1,16}", fingerprint)):
+                    raise ApiError(400, "Invalid diagnostic.")
+                db.execute("""INSERT INTO crash_events VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+                              ON CONFLICT(fingerprint) DO UPDATE SET count=count+1, last_seen=CURRENT_TIMESTAMP""",
+                           (fingerprint, kind))
+                return 202, {"accepted": True}
+
             if path == "/catalog" and method == "GET":
                 return 200, self._catalog(db, query)
 
@@ -221,6 +257,50 @@ def make_handler(db_path, origin, upload_dir=None):
             if path == "/auth/login" and method == "POST":
                 self.rate_limit("auth")
                 return 200, domain.login_user(db, self.body(16384))
+            if path == "/auth/refresh" and method == "POST":
+                self.rate_limit("refresh")
+                return 200, rotate_session(db, self.body().get("refresh_token"))
+            if path == "/auth/logout" and method == "POST":
+                _, user = self.owner(db)
+                if user is None:
+                    raise ApiError(401, "Sign in required.")
+                payload = verify_token(bearer(self.headers.get("Authorization")))
+                db.execute("DELETE FROM sessions WHERE id=?", (payload["sid"],))
+                return 200, {"ok": True}
+            if path == "/auth/password" and method == "POST":
+                self.rate_limit("password")
+                _, user = self.owner(db)
+                if user is None:
+                    raise ApiError(401, "Sign in required.")
+                data = self.body()
+                return 200, domain.update_password(
+                    db, user["email"], data.get("new_password"),
+                    current_password=data.get("current_password"),
+                )
+            if path == "/auth/account" and method == "DELETE":
+                self.rate_limit("auth")
+                _, user = self.owner(db)
+                if user is None:
+                    raise ApiError(401, "Sign in required.")
+                return 200, domain.delete_account(db, user, self.body().get("password"))
+            match = re.fullmatch(r"/admin/(shops|catalog|requests|reviews|diagnostics)", path)
+            if match and method in ("GET", "POST"):
+                _, user = self.owner(db)
+                if user is None or user["role"] != "admin":
+                    raise ApiError(403, "Admin access required.")
+                section = match.group(1)
+                return 200, (admin_data(db, section) if method == "GET"
+                             else admin_change(db, section, self.body()))
+            match = re.fullmatch(r"/reviews/(\d+)/report", path)
+            if match and method == "POST":
+                self.rate_limit("report")
+                owner, _ = self.owner(db)
+                review_id = int(match.group(1))
+                if not db.execute("SELECT 1 FROM reviews WHERE id=? AND hidden=0", (review_id,)).fetchone():
+                    raise ApiError(404, "Review not found.")
+                db.execute("INSERT OR IGNORE INTO review_reports VALUES (?, ?)", (review_id, owner))
+                return 200, {"reported": True}
+
             if path == "/auth/claim" and method == "POST":
                 owner_key, user = self.owner(db)
                 if user is None:
@@ -234,6 +314,7 @@ def make_handler(db_path, origin, upload_dir=None):
 
             if path == "/requests":
                 if method == "POST":
+                    self.rate_limit("sample-request")
                     owner_key, user = self.owner(db)
                     return domain.create_request(
                         db, owner_key, user["id"] if user else None, self.body()
@@ -241,6 +322,27 @@ def make_handler(db_path, origin, upload_dir=None):
                 if method == "GET":
                     owner_key, _ = self.owner(db)
                     return 200, domain.list_requests(db, owner_key)
+
+            match = re.fullmatch(r"/(shop/)?requests/([^/]+)/messages", path)
+            if match and method in ("GET", "POST"):
+                data = self.body() if method == "POST" else None
+                if method == "POST":
+                    self.rate_limit("message")
+                if match.group(1):
+                    return 200, domain.request_chat(db, match.group(2), shop_id=self.resolve_shop_id(db), data=data)
+                owner, _ = self.owner(db)
+                return 200, domain.request_chat(db, match.group(2), owner=owner, data=data)
+            if path == "/shop/reviews" and method == "GET":
+                return 200, domain.shop_review_inbox(db, self.resolve_shop_id(db))
+            match = re.fullmatch(r"/shop/reviews/(\d+)/reply", path)
+            if match and method == "POST":
+                return 200, domain.reply_to_review(db, int(match.group(1)), self.resolve_shop_id(db), self.body())
+            if path == "/loyalty" and method == "GET":
+                owner, user = self.owner(db)
+                if user is None:
+                    raise ApiError(401, "Sign in to view loyalty progress.")
+                count = db.execute("SELECT COUNT(*) FROM sample_requests WHERE owner_key=? AND status='completed'", (owner,)).fetchone()[0]
+                return 200, {"completed_samples": count, "balances": domain.loyalty_balances(db, owner)}
 
             match = re.fullmatch(r"/requests/([^/]+)(/cancel)?", path)
             if match:
@@ -250,11 +352,6 @@ def make_handler(db_path, origin, upload_dir=None):
                     return 200, domain.cancel_request(db, owner_key, request_id)
                 if method == "GET" and not cancel:
                     return 200, domain.get_request(db, owner_key, request_id)
-
-            if path == "/shop/register" and method == "POST":
-                return 201, domain.register_shop(db, self.body(16384))
-            if path == "/shop/login" and method == "POST":
-                return 200, domain.login_shop(db, self.body(16384))
 
             if path == "/shop/register" and method == "POST":
                 self.rate_limit("shop-auth")
@@ -273,12 +370,13 @@ def make_handler(db_path, origin, upload_dir=None):
                     )
                 if not data or len(data) > MAX_UPLOAD_BYTES:
                     raise ApiError(413, "Photo is too large (max 10 MB).")
-                filename = secrets.token_hex(16) + ext
+                filename = secrets.token_hex(16) + ".webp"
                 uploads.mkdir(parents=True, exist_ok=True)
-                (uploads / filename).write_bytes(data)
+                resize_photo(data, uploads / filename)
                 return 201, {
                     "url": f"/uploads/{filename}",
                     "filename": filename,
+                    "thumbnail": f"/uploads/{filename[:-5]}-thumb.webp",
                     "size": len(data),
                 }
 

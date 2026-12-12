@@ -11,7 +11,7 @@ Scently follows Airbnb's product model, adapted to perfume samples:
 | Reviews (guests who stayed) | Reviews (only after a **completed** sample request) |
 | Wishlist | Server-synced wishlist (device or account) |
 | Search filters | Server query params (`q`, `family`, `occasion`, `max_price`, pagination) + client-side filtering |
-| Payments / notifications | **Not integrated yet** — shops follow up via the customer's contact detail |
+| Payments / notifications | Shops arrange payment directly. A durable email queue delivers request updates through SMTP |
 
 ## Layers
 
@@ -59,7 +59,7 @@ in place on startup — see the migration test in `backend/tests/test_api.py`.
    app creates a random device key, hashes travel as the Bearer token, and
    requests/wishlist are owned by `device:<sha256>`.
 2. **Registered user flow** — `POST /auth/register` / `POST /auth/login`
-   returns a signed token (7-day expiry). With it, requests, wishlist and
+   returns a 15-minute access token and a rotating refresh token tied to a revocable database session. With it, requests, wishlist and
    reviews are owned by `user:<id>` and follow the person across devices.
    In the app: profile menu (or About) → **Log in / Sign up** when
    `SCENTLY_API_URL` is configured. Right after login the client calls
@@ -83,7 +83,7 @@ in place on startup — see the migration test in `backend/tests/test_api.py`.
    `python3 backend/server.py import <file>` (full-sync into normalized
    tables, validated), refresh the app. Unpublished perfumes/offers are
    hidden by the API.
-6. **Shop onboarding** — two ways in: (a) in the app, Shop dashboard →
+6. **Shop onboarding** — a shop needs admin approval before publishing. Two ways in: (a) in the app, Shop dashboard →
    **Shop account → Create a shop account** (`POST /shop/register`),
    which shows the new access key once with a Copy button and signs the
    shop straight in; or (b) the admin CLI `shop-key "<Shop Name>"` for
@@ -118,9 +118,12 @@ in place on startup — see the migration test in `backend/tests/test_api.py`.
 
 ## Running
 
-Local (Python ≥3.10, stdlib only):
+Local (Python ≥3.10, install Pillow for photo uploads):
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r backend/requirements.txt
 python3 backend/server.py import backend/demo_catalog.json
 python3 backend/server.py serve          # http://127.0.0.1:8787
 flutter run -d chrome --web-port=8080 \
@@ -155,10 +158,10 @@ revalidation, request-size caps, CORS origin allowlist, file permissions
 via `umask 077`. Run behind HTTPS in production (the auth/request headers
 are bearer credentials).
 
-Not yet: payments, push/email notifications, email verification/password
-reset, rate limiting, image uploads, a hosted admin panel (the in-app
-admin demo is still local-only), and a Postgres driver — the schema is
-portable standard SQL and `db.connect()` is the single swap point.
+See [RELEASE.md](RELEASE.md) for Docker/HTTPS, real catalog requirements,
+the SMTP worker, daily SQLite backups, production admin features, and signing.
+Payments are made directly to shops. Push, email verification and password reset
+are outside this release.
 
 ---
 
@@ -187,4 +190,4 @@ Completed → Review** ဆိုတဲ့ business flow ကို တည်ဆ�
 - **Infrastructure:** Docker compose နဲ့ deploy လုပ်နိုင်အောင်
   `backend/Dockerfile` + volume ပါထည့်ထားပါတယ်။ Production မှာ
   `SCENTLY_SECRET` သတ်မှတ်ပြီး HTTPS နောက်မှာ run ပါ။
-  Payment နဲ့ notification ကတော့ နောက်ထပ် phase မှာ ထည့်ရမယ့် အပိုင်းပါ။
+  Payment ကို ဆိုင်က တိုက်ရိုက် စီစဉ်ပါတယ်။ Email notification အတွက် SMTP worker ကို ပြင်ဆင်ပါ။

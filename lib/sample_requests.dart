@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+const productionBuild = bool.fromEnvironment('SCENTLY_PRODUCTION');
 const apiBase = String.fromEnvironment('SCENTLY_API_URL');
 final _random = Random.secure();
 
@@ -34,8 +35,9 @@ Future<String> _loadKey() async {
 }
 
 class RequestError implements Exception {
-  const RequestError(this.message);
+  const RequestError(this.message, [this.status]);
   final String message;
+  final int? status;
 }
 
 /// Headers identifying the current owner: a signed-in user's token when
@@ -62,7 +64,58 @@ Future<dynamic> _request([Map<String, Object>? data]) async {
   }
 }
 
+final _shopSessions = <String, ({String token, String refresh})>{};
+final _refreshing = <String, Future<String>>{};
+
+Future<String> _refreshAccess(String oldToken) async {
+  final prefs = await SharedPreferences.getInstance();
+  final shop = _shopSessions[oldToken];
+  final stored = prefs.getString('auth_token');
+  final refresh =
+      shop?.refresh ??
+      (stored == oldToken ? prefs.getString('auth_refresh') : null);
+  if (refresh == null) throw const RequestError('Please sign in again.', 401);
+  final result = await _sendJson('auth/refresh', const {}, {
+    'refresh_token': refresh,
+  }, 'POST');
+  final token = result['token'] as String;
+  final nextRefresh = result['refresh_token'] as String;
+  if (shop != null && _shopSessions.containsKey(oldToken)) {
+    _shopSessions[oldToken] = (token: token, refresh: nextRefresh);
+  } else if (prefs.getString('auth_token') == oldToken) {
+    await prefs.setString('auth_refresh', nextRefresh);
+    await prefs.setString('auth_token', token);
+  }
+  return token;
+}
+
 Future<dynamic> _requestJson(
+  String path,
+  Map<String, String> headers, [
+  Map<String, Object>? data,
+  String method = 'GET',
+]) async {
+  final key = headers['Authorization']?.replaceFirst('Bearer ', '');
+  final session = _shopSessions[key];
+  final effective = session == null
+      ? headers
+      : {'Authorization': 'Bearer ${session.token}'};
+  try {
+    return await _sendJson(path, effective, data, method);
+  } on RequestError catch (problem) {
+    if (problem.status != 401 || key == null || !key.contains('.')) rethrow;
+    final refresh = _refreshing.putIfAbsent(key, () => _refreshAccess(key));
+    late String token;
+    try {
+      token = await refresh;
+    } finally {
+      if (identical(_refreshing[key], refresh)) _refreshing.remove(key);
+    }
+    return _sendJson(path, {'Authorization': 'Bearer $token'}, data, method);
+  }
+}
+
+Future<dynamic> _sendJson(
   String path,
   Map<String, String> headers, [
   Map<String, Object>? data,
@@ -72,6 +125,11 @@ Future<dynamic> _requestJson(
     final uri = apiEndpoint(path);
     final response = await (switch (method) {
       'DELETE' => http.delete(
+        uri,
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(data ?? const <String, Object>{}),
+      ),
+      'PATCH' => http.patch(
         uri,
         headers: {...headers, 'Content-Type': 'application/json'},
         body: jsonEncode(data ?? const <String, Object>{}),
@@ -92,7 +150,7 @@ Future<dynamic> _requestJson(
     }).timeout(const Duration(seconds: 12));
     final result = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw RequestError(result['error'] as String);
+      throw RequestError(result['error'] as String, response.statusCode);
     }
     return result;
   } on RequestError {
@@ -112,9 +170,14 @@ Future<Map<String, dynamic>> _authCall(
   return Map<String, dynamic>.from(result as Map);
 }
 
-Future<void> saveAuthSession(String token, Map<String, dynamic> user) async {
+Future<void> saveAuthSession(
+  String token,
+  Map<String, dynamic> user,
+  String refresh,
+) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString('auth_token', token);
+  await prefs.setString('auth_refresh', refresh);
   await prefs.setString('auth_user', jsonEncode(user));
 }
 
@@ -131,6 +194,20 @@ Future<Map<String, dynamic>?> currentUser() async {
 
 Future<void> clearAuth() async {
   final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString('auth_token');
+  try {
+    if (token != null) {
+      await _requestJson(
+        'auth/logout',
+        {'Authorization': 'Bearer $token'},
+        {},
+        'POST',
+      );
+    }
+  } on RequestError {
+    // Local sign-out remains available offline.
+  }
+  await prefs.remove('auth_refresh');
   await prefs.remove('auth_token');
   await prefs.remove('auth_user');
 }
@@ -231,8 +308,14 @@ Future<String> uploadShopPhoto(
       'gif' => 'image/gif',
       _ => 'image/jpeg',
     };
+    if (_shopSessions.containsKey(sessionKey)) {
+      await _requestJson('shop/products', {
+        'Authorization': 'Bearer $sessionKey',
+      });
+    }
+    final currentToken = _shopSessions[sessionKey]?.token ?? sessionKey;
     final request = http.MultipartRequest('POST', apiEndpoint('shop/photos'))
-      ..headers['Authorization'] = 'Bearer $sessionKey'
+      ..headers['Authorization'] = 'Bearer $currentToken'
       ..files.add(
         http.MultipartFile.fromBytes(
           'photo',
@@ -245,7 +328,7 @@ Future<String> uploadShopPhoto(
     final response = await http.Response.fromStream(streamed);
     final result = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw RequestError(result['error'] as String);
+      throw RequestError(result['error'] as String, response.statusCode);
     }
     return result['url'] as String;
   } on RequestError {
@@ -268,6 +351,8 @@ Future<bool?> requestSample(
   if (!context.mounted) return null;
   final nonce = _token(16);
   var contact = '';
+  var promotion = '';
+  var useCredit = false;
   var sending = false;
   String? error;
   return showDialog<bool>(
@@ -333,6 +418,24 @@ Future<bool?> requestSample(
                   ),
                   onChanged: (value) => contact = value.trim(),
                 ),
+                TextField(
+                  enabled: !sending,
+                  maxLength: 32,
+                  onChanged: (value) => promotion = value.trim(),
+                  decoration: const InputDecoration(
+                    labelText: 'Shop promotion code (optional)',
+                    border: _fieldBorder,
+                  ),
+                ),
+                if (accountUser != null)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: useCredit,
+                    onChanged: sending
+                        ? null
+                        : (value) => update(() => useCredit = value == true),
+                    title: const Text('Use one shop loyalty credit'),
+                  ),
               ],
             ),
           ),
@@ -360,6 +463,8 @@ Future<bool?> requestSample(
                           'offer': offerId,
                           'nonce': nonce,
                           'contact': contact,
+                          if (promotion.isNotEmpty) 'promo_code': promotion,
+                          if (useCredit) 'use_credit': true,
                           'price': price,
                         });
                         if (context.mounted) Navigator.pop(context, true);
@@ -642,6 +747,10 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
       );
       final token = result['token'] as String;
       if (!mounted) return;
+      _shopSessions[token] = (
+        token: token,
+        refresh: result['refresh_token'] as String,
+      );
       if (_registerShop) {
         final key = result['access_key'] as String;
         await showDialog<void>(
@@ -739,13 +848,30 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
     }
   }
 
-  void signOut() => setState(() {
-    sessionKey = null;
-    shop = null;
-    requests = [];
-    filter = 'all';
-    error = null;
-  });
+  Future<void> signOut() async {
+    final token = sessionKey;
+    if (token != null && _shopSessions.containsKey(token)) {
+      try {
+        await _requestJson(
+          'auth/logout',
+          {'Authorization': 'Bearer $token'},
+          {},
+          'POST',
+        );
+      } on RequestError {
+        // Local sign-out remains available offline.
+      }
+      _shopSessions.remove(token);
+    }
+    if (!mounted) return;
+    setState(() {
+      sessionKey = null;
+      shop = null;
+      requests = [];
+      filter = 'all';
+      error = null;
+    });
+  }
 
   Map<String, String> get _shopHeaders => {
     'Authorization': 'Bearer $sessionKey',
@@ -925,6 +1051,18 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
                   ? '1 request awaiting your response'
                   : '$pending requests awaiting your response',
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _ShopReviewPage(headers: _shopHeaders),
+                  ),
+                ),
+                icon: const Icon(Icons.rate_review_outlined),
+                label: const Text('Customer reviews'),
+              ),
+            ),
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'requests', label: Text('Requests')),
@@ -990,6 +1128,14 @@ class _ShopDashboardPageState extends State<ShopDashboardPage> {
                             child: _RequestCard(
                               item: item,
                               showContact: true,
+                              onMessage: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => _ChatPage(
+                                    requestId: item['id'] as String,
+                                    shopHeaders: _shopHeaders,
+                                  ),
+                                ),
+                              ),
                               imageUrl: _images[item['perfume_id'] as String?],
                               confirm: busy
                                   ? null
@@ -1503,12 +1649,13 @@ class _RequestCard extends StatelessWidget {
     this.decline,
     this.complete,
     this.onReviewRequester,
+    this.onMessage,
     this.imageUrl,
   });
 
   final Map<String, dynamic> item;
   final bool showContact;
-  final VoidCallback? confirm, decline, complete, onReviewRequester;
+  final VoidCallback? confirm, decline, complete, onReviewRequester, onMessage;
   final String? imageUrl;
 
   static String _fmtDate(Object? v) {
@@ -1654,6 +1801,16 @@ class _RequestCard extends StatelessWidget {
               "Request #${item['id']}",
               style: const TextStyle(fontSize: 12, color: _quiet),
             ),
+            if ((item['discount'] as int? ?? 0) > 0)
+              Text(
+                "${item['loyalty_used'] == 1 ? 'Loyalty credit' : 'Promotion'} · −${_price(item['discount'])}",
+              ),
+            if (onMessage != null)
+              TextButton.icon(
+                onPressed: onMessage,
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Messages'),
+              ),
             if (showContact && status == 'pending') ...[
               const SizedBox(height: 16),
               Wrap(
@@ -1736,6 +1893,7 @@ class _RequestDetailDialogState extends State<_RequestDetailDialog> {
     'customer' => 'You',
     'shop' => widget.item['shop'] as String? ?? 'Shop',
     'admin' => 'Scently',
+    'expired' => 'Expired after 48 hours',
     _ => actor,
   };
 
@@ -1896,6 +2054,14 @@ class _RequestDetailDialogState extends State<_RequestDetailDialog> {
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => _ChatPage(requestId: item['id'] as String),
+            ),
+          ),
+          child: const Text('Messages'),
+        ),
         if (widget.onCancel != null &&
             (status == 'pending' || status == 'confirmed'))
           TextButton(
@@ -1970,6 +2136,7 @@ class _AuthPageState extends State<AuthPage> {
       await saveAuthSession(
         result['token'] as String,
         Map<String, dynamic>.from(result['user'] as Map),
+        result['refresh_token'] as String,
       );
       await claimGuestData();
       if (mounted) Navigator.pop(context, true);
@@ -2245,6 +2412,32 @@ class _PerfumeReviewsSectionState extends State<PerfumeReviewsSection> {
                       Text(r['body'] as String),
                     ],
                     const SizedBox(height: 6),
+                    if ((r['shop_reply'] as String? ?? '').isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text("Shop response: ${r['shop_reply']}"),
+                      ),
+                    if (r['id'] != null)
+                      TextButton(
+                        onPressed: () async {
+                          var message = 'Review reported.';
+                          try {
+                            await _requestJson(
+                              'reviews/${r['id']}/report',
+                              await _ownerHeaders(),
+                              {},
+                              'POST',
+                            );
+                          } on RequestError catch (error) {
+                            message = error.message;
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(SnackBar(content: Text(message)));
+                          }
+                        },
+                        child: const Text('Report review'),
+                      ),
                     Text(
                       r['created_at'] as String? ?? '',
                       style: const TextStyle(fontSize: 12, color: _quiet),
@@ -2465,6 +2658,7 @@ class _ShopProductPageState extends State<ShopProductPage> {
   bool _uploading = false;
   final _offerSize = TextEditingController();
   final _offerPrice = TextEditingController();
+  final _offerStock = TextEditingController();
   final _offerChannel = TextEditingController();
   final _offerContact = TextEditingController();
   String _family = 'Floral';
@@ -2515,6 +2709,7 @@ class _ShopProductPageState extends State<ShopProductPage> {
       _urlText,
       _offerSize,
       _offerPrice,
+      _offerStock,
       _offerChannel,
       _offerContact,
     ]) {
@@ -2769,10 +2964,17 @@ class _ShopProductPageState extends State<ShopProductPage> {
       setState(() => _error = 'Enter an offer size and a valid price.');
       return;
     }
+    final stock = int.tryParse(_offerStock.text.trim());
+    if ((productionBuild || _offerStock.text.trim().isNotEmpty) &&
+        (stock == null || stock < 0)) {
+      setState(() => _error = 'Enter a non-negative stock count.');
+      return;
+    }
     final ok = await _run(() async {
       await _requestJson('shop/products/${_product!['id']}/offers', _headers, {
         'size': _offerSize.text.trim(),
         'price': price,
+        'stock': ?stock,
         'channel': _offerChannel.text.trim(),
         'contact': _offerContact.text.trim(),
         'available': _offerAvailable,
@@ -2782,6 +2984,7 @@ class _ShopProductPageState extends State<ShopProductPage> {
     if (ok && mounted) {
       _offerSize.clear();
       _offerPrice.clear();
+      _offerStock.clear();
       _offerChannel.clear();
       _offerContact.clear();
       ScaffoldMessenger.of(context)
@@ -2792,6 +2995,7 @@ class _ShopProductPageState extends State<ShopProductPage> {
   Future<void> _editOffer(Map<String, dynamic> offer) async {
     final size = TextEditingController(text: offer['size'] as String? ?? '');
     final price = TextEditingController(text: '${offer['price'] ?? ''}');
+    final stock = TextEditingController(text: '${offer['stock'] ?? ''}');
     final channel = TextEditingController(
       text: offer['channel'] as String? ?? '',
     );
@@ -2825,6 +3029,15 @@ class _ShopProductPageState extends State<ShopProductPage> {
                     labelText: 'Price (MMK)',
                     border: _fieldBorder,
                     errorText: dialogError,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: stock,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Stock available',
+                    border: _fieldBorder,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -2865,10 +3078,19 @@ class _ShopProductPageState extends State<ShopProductPage> {
                   update(() => dialogError = 'Enter a size and valid price.');
                   return;
                 }
+                final count = int.tryParse(stock.text.trim());
+                if ((productionBuild || stock.text.trim().isNotEmpty) &&
+                    (count == null || count < 0)) {
+                  update(
+                    () => dialogError = 'Enter a non-negative stock count.',
+                  );
+                  return;
+                }
                 try {
                   await _requestJson('shop/offers/${offer['id']}', _headers, {
                     'size': size.text.trim(),
                     'price': parsed,
+                    'stock': ?count,
                     'channel': channel.text.trim(),
                     'contact': contact.text.trim(),
                     'available': available,
@@ -2886,6 +3108,7 @@ class _ShopProductPageState extends State<ShopProductPage> {
     );
     size.dispose();
     price.dispose();
+    stock.dispose();
     channel.dispose();
     contact.dispose();
     if (ok == true) await _refresh();
@@ -3147,6 +3370,12 @@ class _ShopProductPageState extends State<ShopProductPage> {
           _field(_offerSize, 'Offer size (e.g. 2 ml)'),
           const SizedBox(height: 16),
           _field(_offerPrice, 'Price (MMK)', keyboard: TextInputType.number),
+          const SizedBox(height: 12),
+          _field(
+            _offerStock,
+            'Stock available',
+            keyboard: TextInputType.number,
+          ),
           const SizedBox(height: 16),
           _field(_offerChannel, 'Channel (e.g. Messenger)'),
           const SizedBox(height: 16),
@@ -3190,6 +3419,273 @@ class _ShopProductPageState extends State<ShopProductPage> {
           ),
         ],
       ],
+    ),
+  );
+}
+
+Future<void> changeScentlyPassword(String current, String next) async {
+  await _requestJson('auth/password', await _ownerHeaders(), {
+    'current_password': current,
+    'new_password': next,
+  }, 'POST');
+  final prefs = await SharedPreferences.getInstance();
+  for (final key in ['auth_token', 'auth_refresh', 'auth_user']) {
+    await prefs.remove(key);
+  }
+}
+
+Future<void> deleteScentlyAccount(String password) async {
+  await _requestJson('auth/account', await _ownerHeaders(), {
+    'password': password,
+  }, 'DELETE');
+  final prefs = await SharedPreferences.getInstance();
+  for (final key in [
+    'auth_token',
+    'auth_refresh',
+    'auth_user',
+    'saved',
+    'notes',
+  ]) {
+    await prefs.remove(key);
+  }
+}
+
+Future<List<Map<String, dynamic>>> adminRecords(
+  String section, {
+  Map<String, Object>? change,
+}) async {
+  final result = await _requestJson(
+    'admin/$section',
+    await _ownerHeaders(),
+    change,
+  );
+  return List<Map<String, dynamic>>.from(result as List);
+}
+
+Future<Map<String, dynamic>> loyaltyProgress() async {
+  final result = await _requestJson('loyalty', await _ownerHeaders());
+  return Map<String, dynamic>.from(result as Map);
+}
+
+class _ChatPage extends StatefulWidget {
+  const _ChatPage({required this.requestId, this.shopHeaders});
+
+  final String requestId;
+  final Map<String, String>? shopHeaders;
+
+  @override
+  State<_ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<_ChatPage> {
+  final input = TextEditingController();
+  late Future<List<dynamic>> messages = fetch();
+  bool sending = false;
+
+  Future<List<dynamic>> fetch([String? message]) async {
+    final path =
+        "${widget.shopHeaders == null ? '' : 'shop/'}requests/${widget.requestId}/messages";
+    final result = await _requestJson(
+      path,
+      widget.shopHeaders ?? await _ownerHeaders(),
+      message == null ? null : {'message': message},
+    );
+    return result as List<dynamic>;
+  }
+
+  Future<void> send() async {
+    final message = input.text.trim();
+    if (sending || message.isEmpty) return;
+    setState(() => sending = true);
+    try {
+      final data = await fetch(message);
+      if (!mounted) return;
+      input.clear();
+      setState(() => messages = Future.value(data));
+    } on RequestError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _requestBar(
+      'Request messages',
+      refresh: () => setState(() => messages = fetch()),
+    ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          Expanded(
+            child: FutureBuilder(
+              future: messages,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text(
+                      'Could not load messages. Tap Refresh to try again.',
+                    ),
+                  );
+                }
+                final data = snapshot.data ?? [];
+                if (data.isEmpty) {
+                  return const Center(child: Text('No messages yet.'));
+                }
+                return ListView(
+                  reverse: true,
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    for (final message in data.reversed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _RequestSurface(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "${message['sender'] == 'shop' ? 'Shop' : 'Customer'} · ${message['created_at']} UTC",
+                                style: const TextStyle(color: _quiet),
+                              ),
+                              SelectableText(message['body'] as String),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: input,
+                    maxLength: 1000,
+                    maxLines: 3,
+                    minLines: 1,
+                    enabled: !sending,
+                    decoration: const InputDecoration(
+                      labelText: 'Message',
+                      border: _fieldBorder,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: sending ? null : send,
+                  tooltip: 'Send',
+                  icon: const Icon(Icons.send_outlined),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ShopReviewPage extends StatefulWidget {
+  const _ShopReviewPage({required this.headers});
+
+  final Map<String, String> headers;
+
+  @override
+  State<_ShopReviewPage> createState() => _ShopReviewPageState();
+}
+
+class _ShopReviewPageState extends State<_ShopReviewPage> {
+  late Future<dynamic> reviews = _requestJson('shop/reviews', widget.headers);
+
+  void refresh() =>
+      setState(() => reviews = _requestJson('shop/reviews', widget.headers));
+
+  Future<void> respond(Map review) async {
+    var reply = review['shop_reply'] as String? ?? '';
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reply to review'),
+        content: TextFormField(
+          initialValue: reply,
+          maxLength: 1000,
+          maxLines: 4,
+          onChanged: (value) => reply = value,
+          decoration: const InputDecoration(labelText: 'Public reply'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save reply'),
+          ),
+        ],
+      ),
+    );
+    if (save != true || !mounted) return;
+    try {
+      await _requestJson("shop/reviews/${review['id']}/reply", widget.headers, {
+        'reply': reply,
+      }, 'POST');
+      if (mounted) refresh();
+    } on RequestError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _requestBar('Customer reviews', refresh: refresh),
+    body: FutureBuilder(
+      future: reviews,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const Center(child: Text('Could not load reviews.'));
+        }
+        final items = snapshot.data as List? ?? [];
+        if (items.isEmpty) {
+          return const Center(child: Text('No customer reviews yet.'));
+        }
+        return _RequestPageBody(
+          children: [
+            for (final review in items)
+              ListTile(
+                title: Text("${review['perfume']} · ${review['rating']} ★"),
+                subtitle: Text("${review['body']}\n${review['shop_reply']}"),
+                trailing: TextButton(
+                  onPressed: () => respond(review as Map),
+                  child: const Text('Reply'),
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

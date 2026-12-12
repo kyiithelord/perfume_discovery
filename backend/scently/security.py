@@ -21,7 +21,8 @@ from .errors import ApiError
 
 DEV_SECRET = "dev-only-change-me-in-production"
 PBKDF2_ITERATIONS = 120_000
-TOKEN_TTL_SECONDS = 7 * 24 * 3600
+TOKEN_TTL_SECONDS = 15 * 60
+REFRESH_TTL_SECONDS = 30 * 24 * 3600
 
 
 def secret():
@@ -60,9 +61,10 @@ def _b64decode(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def sign_token(user):
+def sign_token(user, session_id):
     payload = {
         "sub": user["id"],
+        "sid": session_id,
         "email": user["email"],
         "name": user["name"],
         "role": user["role"],
@@ -90,6 +92,41 @@ def verify_token(token):
         return None
 
 
+def create_session(db, user):
+    session_id, refresh = secrets.token_hex(16), secrets.token_urlsafe(32)
+    db.execute("DELETE FROM sessions WHERE expires_at <= ?", (int(time.time()),))
+    db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)",
+               (session_id, user["id"], hash_key(refresh), int(time.time()) + REFRESH_TTL_SECONDS))
+    return {"token": sign_token(user, session_id), "refresh_token": refresh,
+            "user": {k: user[k] for k in ("id", "email", "name", "role")}}
+
+
+def rotate_session(db, refresh):
+    if not isinstance(refresh, str) or not 30 <= len(refresh) <= 128:
+        raise ApiError(401, "Invalid refresh token.")
+    db.execute("BEGIN IMMEDIATE")
+    session = db.execute(
+        """SELECT u.*, s.id AS session_id FROM sessions s JOIN users u ON u.id=s.user_id
+           WHERE s.refresh_hash=? AND s.expires_at>?""",
+        (hash_key(refresh), int(time.time())),
+    ).fetchone()
+    if not session:
+        raise ApiError(401, "Session expired. Sign in again.")
+    db.execute("DELETE FROM sessions WHERE id=?", (session["session_id"],))
+    return create_session(db, session)
+
+
+def active_token(db, token):
+    payload = verify_token(token)
+    if not payload:
+        return None
+    return db.execute(
+        """SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id
+           WHERE u.id=? AND s.id=? AND s.expires_at>?""",
+        (payload.get("sub"), payload.get("sid"), int(time.time())),
+    ).fetchone()
+
+
 def bearer(authorization):
     """Extract the token from an Authorization header value, or None."""
     if authorization and authorization.startswith("Bearer "):
@@ -108,13 +145,7 @@ def resolve_owner(db, authorization):
     if token is None:
         raise ApiError(401, "Sign-in or device key required.")
     if "." in token:
-        payload = verify_token(token)
-        if payload is None:
-            raise ApiError(401, "Session expired or invalid. Please sign in again.")
-        user = db.execute(
-            "SELECT id, email, name, role FROM users WHERE id = ?",
-            (payload["sub"],),
-        ).fetchone()
+        user = active_token(db, token)
         if user is None:
             raise ApiError(401, "Session expired or invalid. Please sign in again.")
         return f"user:{user['id']}", user
